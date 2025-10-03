@@ -13,7 +13,6 @@ export {
   calculateItemPrice,
   calculateSubtotal,
   calculateTotalPrice,
-  getDeliveryEstimate,
   getTotalItems,
 } from './priceCalculations'
 export { toKebabCase } from './toKebabCase'

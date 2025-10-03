@@ -1,11 +1,9 @@
 'use client'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useMenuSearch } from '@/hooks/useMenuSearch'
-import { formatToEuro } from '@/utilities'
 import { Search as SearchIcon, X } from 'lucide-react'
 import React, { useState } from 'react'
 
@@ -59,8 +57,8 @@ export const MenuSearch: React.FC = () => {
 
       {/* Search Results Dropdown */}
       {isOpen && value && (
-        <div className="absolute top-full z-50 mt-2 w-full max-w-md">
-          <Card className="max-h-96 overflow-y-auto">
+        <div className="absolute top-full z-50 mt-2 w-full">
+          <Card className="max-h-96 overflow-y-auto gap-2">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Zoekresultaten</CardTitle>
             </CardHeader>
@@ -83,57 +81,38 @@ export const MenuSearch: React.FC = () => {
 
               {data && data.items.length > 0 && (
                 <div className="space-y-3">
-                  {/* Categories */}
-                  {data.categories.length > 0 && (
-                    <div>
+                  {data.categories.map((category) => (
+                    <div key={category.slug}>
                       <h4 className="text-xs font-medium text-muted-foreground mb-2">
-                        Categorieën
+                        {category.title}
                       </h4>
-                      <div className="flex flex-wrap gap-1">
-                        {data.categories.map((category) => (
-                          <Badge key={category.slug} variant="secondary" className="text-xs">
-                            {category.title} ({category.itemCount})
-                          </Badge>
-                        ))}
+                      <div className="space-y-2">
+                        {data.items
+                          .filter((item) => item.menuCategory?.slug === category.slug)
+                          .map((item) => (
+                            <div
+                              key={item.id}
+                              onClick={() => {
+                                // Navigate to menu section or scroll to item
+                                const categoryElement = document.getElementById(
+                                  item.menuCategory?.slug || '',
+                                )
+                                if (categoryElement) {
+                                  categoryElement.scrollIntoView({ behavior: 'smooth' })
+                                  setIsOpen(false)
+                                }
+                              }}
+                              className="bg-muted/50 p-3 rounded-md cursor-pointer"
+                            >
+                              <p className="text-sm font-medium truncate">{item.title}</p>
+                              <p className="text-xs text-muted-foreground truncate mt-2">
+                                {item.description}
+                              </p>
+                            </div>
+                          ))}
                       </div>
                     </div>
-                  )}
-
-                  {/* Menu Items */}
-                  <div>
-                    <h4 className="text-xs font-medium text-muted-foreground mb-2">Gerechten</h4>
-                    <div className="space-y-2">
-                      {data.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between p-2 rounded-md hover:bg-muted/50 cursor-pointer"
-                          onClick={() => {
-                            // Navigate to menu section or scroll to item
-                            const categoryElement = document.getElementById(
-                              item.menuCategory?.slug || '',
-                            )
-                            if (categoryElement) {
-                              categoryElement.scrollIntoView({ behavior: 'smooth' })
-                              setIsOpen(false)
-                            }
-                          }}
-                        >
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">{item.title}</p>
-                            <p className="text-xs text-muted-foreground truncate">
-                              {item.description}
-                            </p>
-                            {item.menuCategory && (
-                              <Badge variant="outline" className="text-xs mt-1">
-                                {item.menuCategory.title}
-                              </Badge>
-                            )}
-                          </div>
-                          <div className="text-sm font-medium ml-2">{formatToEuro(item.price)}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  ))}
                 </div>
               )}
             </CardContent>

@@ -1,9 +1,11 @@
 'use client'
 
 import { useCartStorage } from '@/hooks/useCartStorage'
+import { useDeliveryArea } from '@/hooks/useDeliveryArea'
 import { useOrderForm } from '@/hooks/useOrderForm'
 import { calculateDeliveryCosts, calculateFinalTotal, calculateSubtotal } from '@/utilities'
-import { useState } from 'react'
+import { CreditCard } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import {
   Button,
   Card,
@@ -42,6 +44,27 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
     paymentMethod: customerInfo.paymentMethod,
   })
 
+  // Sync form data with customerInfo changes (e.g., from localStorage)
+  useEffect(() => {
+    setFormData({
+      name: customerInfo.name,
+      email: customerInfo.email,
+      phone: customerInfo.phone,
+      address: customerInfo.address,
+      houseNumber: customerInfo.houseNumber,
+      city: customerInfo.city,
+      postalCode: customerInfo.postalCode,
+      deliveryMethod: customerInfo.deliveryMethod,
+      paymentMethod: customerInfo.paymentMethod,
+    })
+  }, [customerInfo])
+
+  const {
+    isLoading: isAreaLoading,
+    error: areaError,
+    data: areaData,
+  } = useDeliveryArea(formData.deliveryMethod === 'delivery' ? formData.postalCode : null)
+
   // Update form data and localStorage in one function
   const updateFormData = (updates: Partial<typeof formData>) => {
     const newFormData = { ...formData, ...updates }
@@ -53,8 +76,19 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
   const deliveryCosts = calculateDeliveryCosts(formData.deliveryMethod)
   const total = calculateFinalTotal(cartItems, formData.deliveryMethod)
 
+  // Check if minimum order requirement is met
+  const isMinOrderMet =
+    formData.deliveryMethod === 'pickup' || !areaData?.minOrder || subtotal >= areaData.minOrder
+  const minOrderError =
+    formData.deliveryMethod === 'delivery' && areaData?.minOrder && subtotal < areaData.minOrder
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    // Prevent submission if minimum order requirement is not met
+    if (!isMinOrderMet) {
+      return
+    }
 
     try {
       await submitOrder(
@@ -78,6 +112,16 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
       console.error('Order submission failed:', error)
       alert('Er is een fout opgetreden. Neem telefonisch contact met ons op.')
     }
+  }
+
+  // to do: move this to a utility function?
+  const formatGoogleAddress = (
+    address: string,
+    houseNumber: string,
+    postalCode: string,
+    city: string,
+  ) => {
+    return `${address} ${houseNumber}, ${postalCode} ${city}`
   }
 
   return (
@@ -130,7 +174,7 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
             <RadioGroup
               value={formData.deliveryMethod}
               onValueChange={(value: 'delivery' | 'pickup') =>
-                setFormData((prev) => ({ ...prev, deliveryMethod: value }))
+                updateFormData({ deliveryMethod: value })
               }
             >
               <div className="flex items-center space-x-2">
@@ -147,7 +191,15 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
           {formData.deliveryMethod === 'delivery' && (
             <div className="space-y-4">
               <GooglePlacesAutocomplete
-                value={formData.address}
+                value={
+                  formData.address &&
+                  formatGoogleAddress(
+                    formData.address,
+                    formData.houseNumber,
+                    formData.postalCode,
+                    formData.city,
+                  )
+                }
                 onChange={(value) => {
                   updateFormData({
                     address: value.address,
@@ -159,6 +211,31 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
                 placeholder="Voer je adres in..."
                 required
               />
+              {formData.postalCode && (
+                <div className="space-y-2 text-sm">
+                  {isAreaLoading ? (
+                    <span className="text-muted-foreground">
+                      Bezorginformatie wordt opgehaald...
+                    </span>
+                  ) : areaError ? (
+                    <span className="text-red-600 dark:text-red-400">{areaError.message}</span>
+                  ) : (
+                    <>
+                      {areaData?.deliveryTime && (
+                        <div className="text-muted-foreground">
+                          Geschatte bezorgtijd: {areaData.deliveryTime}-{areaData.deliveryTime + 15}{' '}
+                          min
+                        </div>
+                      )}
+                      {minOrderError && (
+                        <div className="text-red-600 dark:text-red-400 font-medium">
+                          Minimale bezorgwaarde: €{areaData?.minOrder?.toFixed(2)},
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </CardContent>
@@ -173,7 +250,7 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
           <RadioGroup
             value={formData.paymentMethod}
             onValueChange={(value: 'online' | 'cash' | 'cash_pin') =>
-              setFormData((prev) => ({ ...prev, paymentMethod: value }))
+              updateFormData({ paymentMethod: value })
             }
             className="space-y-3"
           >
@@ -242,8 +319,13 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
         <Button type="button" variant="outline" onClick={onClose} className="flex-1">
           Annuleren
         </Button>
-        <Button type="submit" disabled={isSubmitting} className="flex-1">
-          {isSubmitting ? 'Bezig...' : 'Bestelling plaatsen'}
+        <Button
+          type="submit"
+          disabled={isSubmitting || !isMinOrderMet || isAreaLoading || !!areaError}
+          className="flex-1"
+        >
+          <CreditCard />
+          {isSubmitting ? 'Bezig...' : 'Betalen'}
         </Button>
       </div>
     </form>

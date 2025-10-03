@@ -1,9 +1,4 @@
-import {
-  calculateItemPrice,
-  calculateTotalPrice,
-  getDeliveryEstimate,
-  getTotalItems,
-} from '@/utilities'
+import { calculateItemPrice, calculateTotalPrice, getTotalItems } from '@/utilities'
 import { Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import {
@@ -246,9 +241,6 @@ export const CartDrawer = ({
                     <span className="text-lg font-semibold">Totaal</span>
                     <p className="text-sm text-muted-foreground">
                       {getTotalItems(cartItems)} {getTotalItems(cartItems) === 1 ? 'item' : 'items'}
-                      {getDeliveryEstimate(cartItems) && (
-                        <span className="ml-1">• {getDeliveryEstimate(cartItems)}</span>
-                      )}
                     </p>
                   </div>
                   <div className="text-right">

@@ -32,7 +32,7 @@ export function GooglePlacesAutocomplete({
   const inputRef = useRef<HTMLInputElement>(null)
   const [warningText, setWarningText] = useState<string | null>(null)
   const [place, setPlace] = useState<Place>({
-    address: '',
+    address: value || '',
     houseNumber: '',
     postalCode: '',
     city: '',
@@ -50,24 +50,34 @@ export function GooglePlacesAutocomplete({
         await loader.importLibrary('places').then(() => {
           if (!inputRef.current) return
 
+          // Clean up existing autocomplete instance
+          if (autocompleteRef.current) {
+            google.maps.event.clearInstanceListeners(autocompleteRef.current)
+          }
+
           autocompleteRef.current = new window.google.maps.places.Autocomplete(inputRef.current, {
             componentRestrictions: { country: 'nl' },
             fields: ['address_components', 'formatted_address', 'place_id'],
           })
-        })
 
-        // to do: recreate on tab back in browser
-        console.log('✅ Autocomplete created successfully:', autocompleteRef.current)
-        setIsLoaded(true)
+          console.log('✅ Autocomplete created successfully:', autocompleteRef.current)
+          setIsLoaded(true)
+        })
       } catch (error) {
         console.error('Error loading Google Maps:', error)
       }
     }
 
-    if (!window.google?.maps) {
-      setIsLoaded(false)
+    // Always recreate autocomplete when component mounts or remounts
+    setIsLoaded(false)
+    loadGoogleMaps()
 
-      loadGoogleMaps()
+    // Cleanup function
+    return () => {
+      if (autocompleteRef.current) {
+        google.maps.event.clearInstanceListeners(autocompleteRef.current)
+        autocompleteRef.current = null
+      }
     }
   }, [])
 
@@ -116,14 +126,24 @@ export function GooglePlacesAutocomplete({
         place.address_components?.find((component) => component.types[0] === 'locality')
           ?.long_name || ''
 
-      setPlace({
+      const newPlace = {
         address,
         houseNumber,
         postalCode,
         city,
-      })
+      }
+
+      setPlace(newPlace)
+      onChange(newPlace)
     })
-  }, [autocompleteRef.current])
+  }, [autocompleteRef.current, onChange])
+
+  // Update input value when external value changes
+  useEffect(() => {
+    if (inputRef.current && value !== inputRef.current.value) {
+      inputRef.current.value = value || ''
+    }
+  }, [value])
 
   return (
     <div className="space-y-2">
@@ -136,7 +156,13 @@ export function GooglePlacesAutocomplete({
         required={required}
         defaultValue={value}
         className={!isLoaded ? 'opacity-50' : ''}
-        onChange={(e) => onChange(place)}
+        onChange={(e) => {
+          // Only call onChange with place data when a place is selected
+          // For manual typing, we don't want to trigger onChange with empty place data
+          if (place.address || place.houseNumber || place.postalCode || place.city) {
+            onChange(place)
+          }
+        }}
       />
       {warningText && <p className="text-sm text-amber-600">⚠️ {warningText}</p>}
     </div>

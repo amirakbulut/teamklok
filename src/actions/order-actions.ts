@@ -21,7 +21,70 @@ export interface CreateOrderData {
   paymentMethod: 'online' | 'cash' | 'cash_pin'
 }
 
-async function getDeliveryDuration(postalCode: string): Promise<number> {
+export interface DeliveryAreaInfo {
+  minOrder: number | null
+  deliveryCosts: number | null
+  freeDeliveryFrom: number | null
+}
+
+const DEFAULT_DURATION = 30
+
+export async function getDeliveryDuration(): Promise<number> {
+  try {
+    const payload = await getPayload({ config })
+
+    // Count existing open orders that are scheduled within the next hour
+    const currentTime = new Date()
+    const oneHourLater = new Date(currentTime.getTime() + 60 * 60 * 1000) // Add 1 hour in milliseconds
+
+    const openOrders = await payload.find({
+      collection: 'orders',
+      where: {
+        and: [
+          {
+            or: [
+              {
+                orderStatus: {
+                  equals: 'open',
+                },
+              },
+              {
+                orderStatus: {
+                  equals: 'kitchen',
+                },
+              },
+            ],
+            deliveryTime: {
+              less_than: oneHourLater.toISOString(),
+              greater_than: currentTime.toISOString(),
+            },
+          },
+          {
+            orderDate: {
+              less_than: oneHourLater.toISOString(),
+            },
+          },
+        ],
+      },
+      limit: 100, // Reasonable limit to avoid performance issues
+    })
+
+    if (openOrders.docs.length === 0) {
+      return DEFAULT_DURATION
+    }
+
+    // Add 15 minutes for each open order
+    const additionalTime = openOrders.docs.length * 15
+    const totalDuration = DEFAULT_DURATION + additionalTime
+
+    return totalDuration
+  } catch (error) {
+    console.error('Failed to fetch delivery duration:', error)
+    return DEFAULT_DURATION
+  }
+}
+
+export async function getDeliveryAreaInfo(postalCode: string): Promise<DeliveryAreaInfo> {
   try {
     const payload = await getPayload({ config })
 
@@ -38,18 +101,23 @@ async function getDeliveryDuration(postalCode: string): Promise<number> {
       limit: 1,
     })
 
-    if (bezorggebieden.docs.length > 0) {
-      const deliveryTime = bezorggebieden.docs[0].deliveryTime
-      if (deliveryTime) {
-        return deliveryTime
-      }
+    if (bezorggebieden.docs.length === 0) {
+      throw new Error('Helaas bezorgen wij (momenteel) niet in deze regio')
     }
 
-    // Fallback to default delivery duration (37.5 minutes = 30-45 min range)
-    return 45
+    const deliveryArea = bezorggebieden.docs[0]
+
+    return {
+      minOrder: deliveryArea.minOrder,
+      deliveryCosts: deliveryArea.deliveryCosts,
+      freeDeliveryFrom: deliveryArea.freeDeliveryFrom || null,
+    }
   } catch (error) {
-    console.error('Failed to fetch delivery duration:', error)
-    return 45
+    if (error instanceof Error) {
+      throw new Error(error.message)
+    }
+
+    throw new Error('Er is een fout opgetreden bij het ophalen van de bezorginformatie')
   }
 }
 
@@ -75,14 +143,25 @@ export async function createOrder(data: CreateOrderData) {
       return total + itemTotal
     }, 0)
 
-    const deliveryCosts = data.deliveryMethod === 'delivery' ? 2.5 : 0
+    // Get delivery area info and validate minimum order for delivery
+    let deliveryCosts = 0
+    if (data.deliveryMethod === 'delivery') {
+      const areaInfo = await getDeliveryAreaInfo(data.customerInfo.postalCode)
+
+      // Validate minimum order requirement
+      if (areaInfo.minOrder && subtotal < areaInfo.minOrder) {
+        // to do: hoort dit een throw te zijn?
+        throw new Error(`Minimale bestelwaarde van €${areaInfo.minOrder.toFixed(2)} niet behaald`)
+      }
+
+      // Use area-specific delivery costs or fallback to default
+      deliveryCosts = areaInfo.deliveryCosts || 2.5
+    }
+
     const orderTotal = subtotal + deliveryCosts
 
     // Get delivery duration based on postal code
-    const deliveryDuration =
-      data.deliveryMethod === 'delivery'
-        ? await getDeliveryDuration(data.customerInfo.postalCode)
-        : 45
+    const deliveryDuration = await getDeliveryDuration()
 
     // Transform cart items to order items format
     const orderItems = data.cartItems.map((item) => ({

@@ -58,14 +58,3 @@ export const calculateFinalTotal = (
 export const getTotalItems = (cartItems: OrderItem[]): number => {
   return cartItems.reduce((total, item) => total + item.quantity, 0)
 }
-
-/**
- * Get delivery time estimate based on total items
- */
-export const getDeliveryEstimate = (cartItems: OrderItem[]): string => {
-  const totalItems = getTotalItems(cartItems)
-  if (totalItems === 0) return ''
-  if (totalItems <= 2) return '15-20 min'
-  if (totalItems <= 5) return '20-25 min'
-  return '25-30 min'
-}
