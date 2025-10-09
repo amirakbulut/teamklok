@@ -78,6 +78,7 @@ export const Orders: CollectionConfig = {
       name: 'orderStatus',
       type: 'select',
       defaultValue: 'open',
+      required: true,
       options: [
         {
           label: 'Open',
@@ -110,7 +111,33 @@ export const Orders: CollectionConfig = {
     {
       name: 'deliveryDuration',
       type: 'number',
-      required: true,
+      required: false,
+      admin: {
+        description: 'Delivery duration in minutes. If null, order has not been accepted yet.',
+      },
+      validate: (value: number | null | undefined, { siblingData }: { siblingData: any }) => {
+        // If deliveryDuration is set, acceptedAt must also be set
+        if (value !== null && value !== undefined && !siblingData.acceptedAt) {
+          return 'acceptedAt is required when deliveryDuration is set'
+        }
+        return true
+      },
+    },
+    {
+      name: 'acceptedAt',
+      type: 'date',
+      required: false,
+      admin: {
+        description:
+          'Timestamp when the order was accepted by admin. Used to calculate actual delivery time.',
+      },
+      validate: (value: Date | null | undefined, { siblingData }: { siblingData: any }) => {
+        // If acceptedAt is set, deliveryDuration must also be set
+        if (value && (!siblingData.deliveryDuration || siblingData.deliveryDuration === null)) {
+          return 'deliveryDuration is required when acceptedAt is set'
+        }
+        return true
+      },
     },
     {
       name: 'deliveryCosts',

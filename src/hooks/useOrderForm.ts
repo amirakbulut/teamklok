@@ -1,5 +1,7 @@
 import { createOrder, type CreateOrderData } from '@/actions/order-actions'
 import type { OrderItem } from '@/components/Menu/MenuItemModal'
+import { Order } from '@/payload-types'
+import { CustomerInfo } from '@/types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 export function useOrderForm() {
@@ -17,17 +19,9 @@ export function useOrderForm() {
 
   const submitOrder = async (
     cartItems: OrderItem[],
-    customerInfo: {
-      name: string
-      email: string
-      phone: string
-      address: string
-      houseNumber: string
-      city: string
-      postalCode: string
-    },
-    deliveryMethod: 'delivery' | 'pickup',
-    paymentMethod: 'online' | 'cash' | 'cash_pin',
+    customerInfo: CustomerInfo,
+    deliveryMethod: Order['deliveryMethod'],
+    paymentMethod: Order['paymentMethod'],
   ) => {
     const orderData: CreateOrderData = {
       cartItems,

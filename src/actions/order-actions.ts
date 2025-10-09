@@ -1,30 +1,19 @@
 'use server'
 
 import { OrderItem } from '@/components/Menu/MenuItemModal'
+import { extractNumericPostalCode } from '@/hooks/useDeliveryArea'
+import { Order } from '@/payload-types'
 import { mollieClient } from '@/services/mollie'
+import { APIResponse, CustomerInfo, DeliveryAreaInfo } from '@/types'
 import config from '@payload-config'
 import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 
 export interface CreateOrderData {
   cartItems: OrderItem[]
-  customerInfo: {
-    name: string
-    email: string
-    phone: string
-    address: string
-    houseNumber: string
-    city: string
-    postalCode: string
-  }
-  deliveryMethod: 'delivery' | 'pickup'
-  paymentMethod: 'online' | 'cash' | 'cash_pin'
-}
-
-export interface DeliveryAreaInfo {
-  minOrder: number | null
-  deliveryCosts: number | null
-  freeDeliveryFrom: number | null
+  customerInfo: CustomerInfo
+  deliveryMethod: Order['deliveryMethod']
+  paymentMethod: Order['paymentMethod']
 }
 
 const DEFAULT_DURATION = 30
@@ -54,14 +43,11 @@ export async function getDeliveryDuration(): Promise<number> {
                 },
               },
             ],
-            deliveryTime: {
-              less_than: oneHourLater.toISOString(),
-              greater_than: currentTime.toISOString(),
-            },
           },
           {
             orderDate: {
               less_than: oneHourLater.toISOString(),
+              greater_than: currentTime.toISOString(),
             },
           },
         ],
@@ -84,15 +70,19 @@ export async function getDeliveryDuration(): Promise<number> {
   }
 }
 
-export async function getDeliveryAreaInfo(postalCode: string): Promise<DeliveryAreaInfo> {
+export async function getDeliveryAreaInfo(
+  postalCode: string,
+): Promise<APIResponse<DeliveryAreaInfo>> {
   try {
+    const numericPostalCode = extractNumericPostalCode(postalCode)
+
     const payload = await getPayload({ config })
 
     const bezorggebieden = await payload.find({
       collection: 'bezorg-gebieden',
       where: {
         zipCode: {
-          equals: postalCode,
+          equals: numericPostalCode,
         },
         active: {
           equals: true,
@@ -102,15 +92,21 @@ export async function getDeliveryAreaInfo(postalCode: string): Promise<DeliveryA
     })
 
     if (bezorggebieden.docs.length === 0) {
-      throw new Error('Helaas bezorgen wij (momenteel) niet in deze regio')
+      return {
+        success: false,
+        error: 'Helaas bezorgen wij (momenteel) niet in deze regio',
+      }
     }
 
     const deliveryArea = bezorggebieden.docs[0]
 
     return {
-      minOrder: deliveryArea.minOrder,
-      deliveryCosts: deliveryArea.deliveryCosts,
-      freeDeliveryFrom: deliveryArea.freeDeliveryFrom || null,
+      success: true,
+      data: {
+        minOrder: deliveryArea.minOrder,
+        deliveryCosts: deliveryArea.deliveryCosts,
+        freeDeliveryFrom: deliveryArea.freeDeliveryFrom || null,
+      },
     }
   } catch (error) {
     if (error instanceof Error) {
@@ -148,20 +144,23 @@ export async function createOrder(data: CreateOrderData) {
     if (data.deliveryMethod === 'delivery') {
       const areaInfo = await getDeliveryAreaInfo(data.customerInfo.postalCode)
 
+      if (!areaInfo.success) {
+        return areaInfo
+      }
+
       // Validate minimum order requirement
-      if (areaInfo.minOrder && subtotal < areaInfo.minOrder) {
-        // to do: hoort dit een throw te zijn?
-        throw new Error(`Minimale bestelwaarde van €${areaInfo.minOrder.toFixed(2)} niet behaald`)
+      if (areaInfo.data.minOrder && subtotal < areaInfo.data.minOrder) {
+        return {
+          success: false,
+          error: `Uw postcode vereist een minimale bestelwaarde van €${areaInfo.data.minOrder.toFixed(2)}, voeg nog €${(areaInfo.data.minOrder - subtotal).toFixed(2)} toe aan uw bestelling.`,
+        }
       }
 
       // Use area-specific delivery costs or fallback to default
-      deliveryCosts = areaInfo.deliveryCosts || 2.5
+      deliveryCosts = areaInfo.data.deliveryCosts || 2.5
     }
 
     const orderTotal = subtotal + deliveryCosts
-
-    // Get delivery duration based on postal code
-    const deliveryDuration = await getDeliveryDuration()
 
     // Transform cart items to order items format
     const orderItems = data.cartItems.map((item) => ({
@@ -200,7 +199,7 @@ export async function createOrder(data: CreateOrderData) {
         orderStatus: 'open',
         orderTotal,
         deliveryAddress,
-        deliveryDuration,
+        deliveryDuration: null, // Will be set when admin accepts the order
         deliveryCosts,
         deliveryMethod: data.deliveryMethod,
         paymentMethod: data.paymentMethod,

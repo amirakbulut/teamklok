@@ -156,13 +156,6 @@ export function GooglePlacesAutocomplete({
         required={required}
         defaultValue={value}
         className={!isLoaded ? 'opacity-50' : ''}
-        onChange={(e) => {
-          // Only call onChange with place data when a place is selected
-          // For manual typing, we don't want to trigger onChange with empty place data
-          if (place.address || place.houseNumber || place.postalCode || place.city) {
-            onChange(place)
-          }
-        }}
       />
       {warningText && <p className="text-sm text-amber-600">⚠️ {warningText}</p>}
     </div>

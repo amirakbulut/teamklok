@@ -1,4 +1,5 @@
-import { DeliveryAreaInfo, getDeliveryAreaInfo, getDeliveryDuration } from '@/actions/order-actions'
+import { getDeliveryAreaInfo, getDeliveryDuration } from '@/actions/order-actions'
+import { APIResponse, DeliveryAreaInfo } from '@/types'
 import { NextRequest, NextResponse } from 'next/server'
 
 export interface DeliveryAreaResponse extends DeliveryAreaInfo {
@@ -7,7 +8,7 @@ export interface DeliveryAreaResponse extends DeliveryAreaInfo {
 
 export async function POST(
   request: NextRequest,
-): Promise<NextResponse<DeliveryAreaResponse | { error: string }>> {
+): Promise<NextResponse<APIResponse<DeliveryAreaResponse> | { error: string }>> {
   try {
     const { postalCode } = await request.json()
 
@@ -19,14 +20,26 @@ export async function POST(
     }
 
     const deliveryArea = await getDeliveryAreaInfo(postalCode)
-    const totalDuration = await getDeliveryDuration()
 
-    return NextResponse.json<DeliveryAreaResponse>({
-      minOrder: deliveryArea.minOrder,
-      deliveryCosts: deliveryArea.deliveryCosts,
-      freeDeliveryFrom: deliveryArea.freeDeliveryFrom || null,
-      deliveryTime: totalDuration,
-    })
+    if (!deliveryArea.success) {
+      return NextResponse.json<APIResponse<DeliveryAreaResponse>>(deliveryArea, {
+        status: 400,
+      })
+    }
+
+    const totalDuration = await getDeliveryDuration()
+    return NextResponse.json<APIResponse<DeliveryAreaResponse>>(
+      {
+        ...deliveryArea,
+        data: {
+          ...deliveryArea.data,
+          deliveryTime: totalDuration,
+        },
+      },
+      {
+        status: 200,
+      },
+    )
   } catch (error) {
     if (error instanceof Error) {
       return NextResponse.json<{ error: string }>({ error: error.message }, { status: 500 })

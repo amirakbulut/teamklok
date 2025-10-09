@@ -13,7 +13,7 @@ function formatDeliveryDuration(totalDuration: number | null): string {
 /**
  * Extracts numeric postal code from input
  */
-function extractNumericPostalCode(postalCode: string): string {
+export function extractNumericPostalCode(postalCode: string): string {
   return postalCode.replace(/\D/g, '')
 }
 

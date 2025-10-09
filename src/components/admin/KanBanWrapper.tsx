@@ -1,3 +1,4 @@
+import { QueryProvider } from '@/providers/QueryProvider'
 import { DefaultTemplate } from '@payloadcms/next/templates'
 import { Gutter } from '@payloadcms/ui'
 import { AdminViewServerProps } from 'payload'
@@ -26,19 +27,21 @@ export default async function KanBanWrapper({
   })
 
   return (
-    <DefaultTemplate
-      i18n={initPageResult.req?.i18n}
-      locale={initPageResult.locale}
-      params={params}
-      payload={initPageResult.req.payload}
-      permissions={initPageResult.permissions}
-      searchParams={searchParams}
-      user={initPageResult.req.user || undefined}
-      visibleEntities={initPageResult.visibleEntities}
-    >
-      <Gutter>
-        <KanBan initialOrders={orders.docs} />
-      </Gutter>
-    </DefaultTemplate>
+    <QueryProvider>
+      <DefaultTemplate
+        i18n={initPageResult.req?.i18n}
+        locale={initPageResult.locale}
+        params={params}
+        payload={initPageResult.req.payload}
+        permissions={initPageResult.permissions}
+        searchParams={searchParams}
+        user={initPageResult.req.user || undefined}
+        visibleEntities={initPageResult.visibleEntities}
+      >
+        <Gutter>
+          <KanBan initialOrders={orders.docs} />
+        </Gutter>
+      </DefaultTemplate>
+    </QueryProvider>
   )
 }

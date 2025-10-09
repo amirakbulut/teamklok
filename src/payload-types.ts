@@ -939,10 +939,17 @@ export interface Order {
         id?: string | null;
       }[]
     | null;
-  orderStatus?: ('open' | 'kitchen' | 'delivered' | 'cancelled') | null;
+  orderStatus: 'open' | 'kitchen' | 'delivered' | 'cancelled';
   orderTotal: number;
   deliveryAddress: string;
-  deliveryDuration: number;
+  /**
+   * Delivery duration in minutes. If null, order has not been accepted yet.
+   */
+  deliveryDuration?: number | null;
+  /**
+   * Timestamp when the order was accepted by admin. Used to calculate actual delivery time.
+   */
+  acceptedAt?: string | null;
   deliveryCosts: number;
   deliveryMethod: 'delivery' | 'pickup';
   paymentMethod: 'online' | 'cash' | 'cash_pin';
@@ -1660,6 +1667,7 @@ export interface OrdersSelect<T extends boolean = true> {
   orderTotal?: T;
   deliveryAddress?: T;
   deliveryDuration?: T;
+  acceptedAt?: T;
   deliveryCosts?: T;
   deliveryMethod?: T;
   paymentMethod?: T;

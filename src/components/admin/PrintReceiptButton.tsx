@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button'
 import { Order } from '@/payload-types'
-import { formatToEuro } from '@/utilities/formatToEuro'
+import { formatToEuro, summarizeOrderItems } from '@/utilities'
 import { Printer } from 'lucide-react'
 import React from 'react'
 
@@ -39,13 +39,13 @@ export function PrintReceiptButton({
   }
 
   const handlePrint = () => {
+    // Get summarized order items
+    const summarizedItems = summarizeOrderItems(order)
+
     // Calculate totals
-    const itemsTotal =
-      order.orderItems?.reduce((total, item) => {
-        const price =
-          typeof item.menuItem === 'object' && item.menuItem.price ? item.menuItem.price : 0
-        return total + price
-      }, 0) || 0
+    const itemsTotal = summarizedItems.reduce((total, item) => {
+      return total + item.price * item.quantity
+    }, 0)
 
     const deliveryCosts = order.deliveryCosts || 0
     const totalAmount = itemsTotal + deliveryCosts
@@ -92,14 +92,13 @@ export function PrintReceiptButton({
       <br />
 
       <!-- Items -->
-      ${order.orderItems
-        ?.map((item) => {
-          const itemPrice =
-            typeof item.menuItem === 'object' && item.menuItem.price ? item.menuItem.price : 0
+      ${summarizedItems
+        .map((item) => {
+          const itemPrice = item.price * item.quantity
           return `
           <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px dotted #ccc;">
             <div style="flex: 1; font-weight: bold; font-size: 13px;">
-              ${getMenuItemName(item.menuItem)}
+              ${item.quantity} x ${getMenuItemName(item.menuItem)}
               ${
                 item.answers && item.answers.length > 0
                   ? `

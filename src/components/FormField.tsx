@@ -5,7 +5,7 @@ interface FormFieldProps {
   label: string
   htmlFor?: string
   required?: boolean
-  error?: string
+  error?: string | string[]
   children: React.ReactNode
   className?: string
 }
@@ -25,7 +25,11 @@ export function FormField({
         {required && <span className="text-destructive ml-1">*</span>}
       </Label>
       {children}
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p className="text-sm text-destructive">
+          {Array.isArray(error) ? error.join(', ') : error}
+        </p>
+      )}
     </div>
   )
 }

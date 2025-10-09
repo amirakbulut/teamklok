@@ -3,9 +3,11 @@
 import { useCartStorage } from '@/hooks/useCartStorage'
 import { useDeliveryArea } from '@/hooks/useDeliveryArea'
 import { useOrderForm } from '@/hooks/useOrderForm'
+import { Order } from '@/payload-types'
 import { calculateDeliveryCosts, calculateFinalTotal, calculateSubtotal } from '@/utilities'
+import { useForm } from '@tanstack/react-form'
 import { CreditCard } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import React from 'react'
 import {
   Button,
   Card,
@@ -28,104 +30,137 @@ interface CheckoutFormProps {
   onClose: () => void
 }
 
+// Helper function to get customer info synchronously from localStorage
+const getStoredCustomerInfo = () => {
+  try {
+    const savedCustomer = localStorage.getItem('lapizza-customer')
+    if (savedCustomer) {
+      const parsedCustomer = JSON.parse(savedCustomer)
+      if (parsedCustomer && typeof parsedCustomer === 'object') {
+        return {
+          name: parsedCustomer.name || '',
+          email: parsedCustomer.email || '',
+          phone: parsedCustomer.phone || '',
+          address: parsedCustomer.address || '',
+          houseNumber: parsedCustomer.houseNumber || '',
+          city: parsedCustomer.city || '',
+          postalCode: parsedCustomer.postalCode || '',
+          deliveryMethod: parsedCustomer.deliveryMethod || 'delivery',
+          paymentMethod: parsedCustomer.paymentMethod || 'online',
+        }
+      }
+    }
+  } catch (error) {
+    console.error('Failed to load customer data from localStorage:', error)
+  }
+
+  return {
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    houseNumber: '',
+    city: '',
+    postalCode: '',
+    deliveryMethod: 'delivery' as const,
+    paymentMethod: 'online' as const,
+  }
+}
+
 export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
-  const { customerInfo, updateCustomerInfo, clearAll } = useCartStorage()
+  const { customerInfo, updateCustomerInfo, clearAll, isLoaded } = useCartStorage()
   const { submitOrder, isSubmitting, error, isSuccess, reset } = useOrderForm()
 
-  const [formData, setFormData] = useState({
-    name: customerInfo.name,
-    email: customerInfo.email,
-    phone: customerInfo.phone,
-    address: customerInfo.address,
-    houseNumber: customerInfo.houseNumber,
-    city: customerInfo.city,
-    postalCode: customerInfo.postalCode,
-    deliveryMethod: customerInfo.deliveryMethod,
-    paymentMethod: customerInfo.paymentMethod,
+  // Local error state for order submission
+  const [orderError, setOrderError] = React.useState<string | null>(null)
+
+  // Get stored customer info synchronously for form initialization
+  const storedCustomerInfo = getStoredCustomerInfo()
+
+  const form = useForm({
+    defaultValues: storedCustomerInfo,
+    onSubmit: async ({ value }) => {
+      // Clear any previous errors
+      setOrderError(null)
+
+      try {
+        const orderResponse = await submitOrder(
+          cartItems,
+          {
+            name: value.name,
+            email: value.email,
+            phone: value.phone,
+            address: value.address,
+            houseNumber: value.houseNumber,
+            city: value.city,
+            postalCode: value.postalCode,
+          },
+          value.deliveryMethod,
+          value.paymentMethod,
+        )
+
+        if (!orderResponse.success) {
+          setOrderError(orderResponse.error)
+        }
+
+        // Clear cart and customer info after successful order
+        clearAll()
+      } catch (error) {
+        // Handle specific error messages
+        if (error instanceof Error) {
+          setOrderError(error.message)
+        } else {
+          setOrderError('Er is een fout opgetreden. Neem telefonisch contact met ons op.')
+        }
+      }
+    },
   })
 
-  // Sync form data with customerInfo changes (e.g., from localStorage)
-  useEffect(() => {
-    setFormData({
-      name: customerInfo.name,
-      email: customerInfo.email,
-      phone: customerInfo.phone,
-      address: customerInfo.address,
-      houseNumber: customerInfo.houseNumber,
-      city: customerInfo.city,
-      postalCode: customerInfo.postalCode,
-      deliveryMethod: customerInfo.deliveryMethod,
-      paymentMethod: customerInfo.paymentMethod,
-    })
-  }, [customerInfo])
+  const formValues = form.state.values
+  const deliveryMethod = formValues.deliveryMethod
+  const postalCode = formValues.postalCode
 
   const {
     isLoading: isAreaLoading,
     error: areaError,
     data: areaData,
-  } = useDeliveryArea(formData.deliveryMethod === 'delivery' ? formData.postalCode : null)
-
-  // Update form data and localStorage in one function
-  const updateFormData = (updates: Partial<typeof formData>) => {
-    const newFormData = { ...formData, ...updates }
-    setFormData(newFormData)
-    updateCustomerInfo(newFormData)
-  }
+  } = useDeliveryArea(deliveryMethod === 'delivery' ? postalCode : null)
 
   const subtotal = calculateSubtotal(cartItems)
-  const deliveryCosts = calculateDeliveryCosts(formData.deliveryMethod)
-  const total = calculateFinalTotal(cartItems, formData.deliveryMethod)
+  const deliveryCosts = calculateDeliveryCosts(deliveryMethod)
+  const total = calculateFinalTotal(cartItems, deliveryMethod)
 
   // Check if minimum order requirement is met
   const isMinOrderMet =
-    formData.deliveryMethod === 'pickup' || !areaData?.minOrder || subtotal >= areaData.minOrder
+    deliveryMethod === 'pickup' || !areaData?.minOrder || subtotal >= areaData.minOrder
   const minOrderError =
-    formData.deliveryMethod === 'delivery' && areaData?.minOrder && subtotal < areaData.minOrder
+    deliveryMethod === 'delivery' && areaData?.minOrder && subtotal < areaData.minOrder
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-
-    // Prevent submission if minimum order requirement is not met
-    if (!isMinOrderMet) {
-      return
+  // Helper function to update customer info
+  const updateCustomerInfoFromForm = () => {
+    const currentFormValues = {
+      name: formValues.name,
+      email: formValues.email,
+      phone: formValues.phone,
+      address: formValues.address,
+      houseNumber: formValues.houseNumber,
+      city: formValues.city,
+      postalCode: formValues.postalCode,
+      deliveryMethod: formValues.deliveryMethod,
+      paymentMethod: formValues.paymentMethod,
     }
-
-    try {
-      await submitOrder(
-        cartItems,
-        {
-          name: formData.name,
-          email: formData.email,
-          phone: formData.phone,
-          address: formData.address,
-          houseNumber: formData.houseNumber,
-          city: formData.city,
-          postalCode: formData.postalCode,
-        },
-        formData.deliveryMethod,
-        formData.paymentMethod,
-      )
-
-      // Clear cart and customer info after successful order
-      clearAll()
-    } catch (error) {
-      console.error('Order submission failed:', error)
-      alert('Er is een fout opgetreden. Neem telefonisch contact met ons op.')
-    }
-  }
-
-  // to do: move this to a utility function?
-  const formatGoogleAddress = (
-    address: string,
-    houseNumber: string,
-    postalCode: string,
-    city: string,
-  ) => {
-    return `${address} ${houseNumber}, ${postalCode} ${city}`
+    updateCustomerInfo(currentFormValues)
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        form.handleSubmit()
+      }}
+      className="space-y-6"
+    >
       {/* Customer Information */}
       <Card>
         <CardHeader>
@@ -133,33 +168,54 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <FormField label="Naam" htmlFor="name" required>
-              <Input
-                id="name"
-                value={formData.name}
-                onChange={(e) => updateFormData({ name: e.target.value })}
-                required
-              />
-            </FormField>
-            <FormField label="E-mail" htmlFor="email" required>
-              <Input
-                id="email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => updateFormData({ email: e.target.value })}
-                required
-              />
-            </FormField>
+            <form.Field name="name">
+              {(field) => (
+                <FormField label="Naam" htmlFor="name" required>
+                  <Input
+                    id="name"
+                    value={field.state.value}
+                    onChange={(e) => {
+                      field.handleChange(e.target.value)
+                      updateCustomerInfoFromForm()
+                    }}
+                    required
+                  />
+                </FormField>
+              )}
+            </form.Field>
+            <form.Field name="email">
+              {(field) => (
+                <FormField label="E-mail" htmlFor="email" required>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={field.state.value}
+                    onChange={(e) => {
+                      field.handleChange(e.target.value)
+                      updateCustomerInfoFromForm()
+                    }}
+                    required
+                  />
+                </FormField>
+              )}
+            </form.Field>
           </div>
-          <FormField label="Telefoonnummer" htmlFor="phone" required>
-            <Input
-              id="phone"
-              type="tel"
-              value={formData.phone}
-              onChange={(e) => updateFormData({ phone: e.target.value })}
-              required
-            />
-          </FormField>
+          <form.Field name="phone">
+            {(field) => (
+              <FormField label="Telefoonnummer" htmlFor="phone" required>
+                <Input
+                  id="phone"
+                  type="tel"
+                  value={field.state.value}
+                  onChange={(e) => {
+                    field.handleChange(e.target.value)
+                    updateCustomerInfoFromForm()
+                  }}
+                  required
+                />
+              </FormField>
+            )}
+          </form.Field>
         </CardContent>
       </Card>
 
@@ -171,47 +227,65 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
         <CardContent className="space-y-4">
           <div className="space-y-3">
             <Label>Bezorgmethode</Label>
-            <RadioGroup
-              value={formData.deliveryMethod}
-              onValueChange={(value: 'delivery' | 'pickup') =>
-                updateFormData({ deliveryMethod: value })
-              }
-            >
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="delivery" id="delivery" />
-                <Label htmlFor="delivery">Bezorging (+€2,50)</Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="pickup" id="pickup" />
-                <Label htmlFor="pickup">Afhalen (gratis)</Label>
-              </div>
-            </RadioGroup>
+            <form.Field name="deliveryMethod">
+              {(field) => (
+                <RadioGroup
+                  value={field.state.value}
+                  onValueChange={(value: 'delivery' | 'pickup') => {
+                    field.handleChange(value)
+                    updateCustomerInfoFromForm()
+                  }}
+                >
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="delivery" id="delivery" />
+                    <Label htmlFor="delivery">Bezorging (+€2,50)</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="pickup" id="pickup" />
+                    <Label htmlFor="pickup">Afhalen (gratis)</Label>
+                  </div>
+                </RadioGroup>
+              )}
+            </form.Field>
           </div>
 
-          {formData.deliveryMethod === 'delivery' && (
+          {deliveryMethod === 'delivery' && (
             <div className="space-y-4">
               <GooglePlacesAutocomplete
+                key={`address-${formValues.address}-${formValues.houseNumber}-${formValues.city}-${formValues.postalCode}`}
                 value={
-                  formData.address &&
-                  formatGoogleAddress(
-                    formData.address,
-                    formData.houseNumber,
-                    formData.postalCode,
-                    formData.city,
-                  )
+                  formValues.address &&
+                  formValues.houseNumber &&
+                  formValues.city &&
+                  formValues.postalCode
+                    ? `${formValues.address} ${formValues.houseNumber}, ${formValues.postalCode} ${formValues.city}`
+                    : ''
                 }
                 onChange={(value) => {
-                  updateFormData({
-                    address: value.address,
+                  form.setFieldValue('address', value.address)
+                  form.setFieldValue('houseNumber', value.houseNumber)
+                  form.setFieldValue('postalCode', value.postalCode)
+                  form.setFieldValue('city', value.city)
+
+                  // Update customer info directly with the parsed Google Places data
+                  // instead of relying on form values which might not be updated yet
+                  const currentFormValues = {
+                    name: formValues.name,
+                    email: formValues.email,
+                    phone: formValues.phone,
+                    address: value.address, // Use Google Places parsed data directly
                     houseNumber: value.houseNumber,
-                    postalCode: value.postalCode,
                     city: value.city,
-                  })
+                    postalCode: value.postalCode,
+                    deliveryMethod: formValues.deliveryMethod,
+                    paymentMethod: formValues.paymentMethod,
+                  }
+                  updateCustomerInfo(currentFormValues)
                 }}
                 placeholder="Voer je adres in..."
                 required
               />
-              {formData.postalCode && (
+              {postalCode && (
                 <div className="space-y-2 text-sm">
                   {isAreaLoading ? (
                     <span className="text-muted-foreground">
@@ -247,26 +321,31 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
           <CardTitle>Betalingsmethode</CardTitle>
         </CardHeader>
         <CardContent>
-          <RadioGroup
-            value={formData.paymentMethod}
-            onValueChange={(value: 'online' | 'cash' | 'cash_pin') =>
-              updateFormData({ paymentMethod: value })
-            }
-            className="space-y-3"
-          >
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem value="online" id="online" />
-              <Label htmlFor="online">Online betaling (iDEAL/Creditcard)</Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem value="cash" id="cash" />
-              <Label htmlFor="cash">Contant betaling</Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem value="cash_pin" id="cash_pin" />
-              <Label htmlFor="cash_pin">Contant met pin</Label>
-            </div>
-          </RadioGroup>
+          <form.Field name="paymentMethod">
+            {(field) => (
+              <RadioGroup
+                value={field.state.value}
+                onValueChange={(value: Order['paymentMethod']) => {
+                  field.handleChange(value)
+                  updateCustomerInfoFromForm()
+                }}
+                className="space-y-3"
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="online" id="online" />
+                  <Label htmlFor="online">Online betaling (iDEAL/Creditcard)</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="cash" id="cash" />
+                  <Label htmlFor="cash">Contant betaling</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="cash_pin" id="cash_pin" />
+                  <Label htmlFor="cash_pin">Contant met pin</Label>
+                </div>
+              </RadioGroup>
+            )}
+          </form.Field>
         </CardContent>
       </Card>
 
@@ -315,6 +394,12 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
       </Card>
 
       {/* Submit Buttons */}
+      {orderError && !isSubmitting && (
+        <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+          <p className="text-red-600 dark:text-red-400 text-sm">{orderError}</p>
+        </div>
+      )}
+
       <div className="flex gap-3">
         <Button type="button" variant="outline" onClick={onClose} className="flex-1">
           Annuleren

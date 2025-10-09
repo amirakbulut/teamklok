@@ -20,12 +20,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useOrders } from '@/hooks/useOrders'
 import type { MenuItem, Order } from '@/payload-types'
-import { cn, formatToEuro } from '@/utilities'
+import { cn, formatToEuro, summarizeOrderItems } from '@/utilities'
 import { DragEndEvent } from '@dnd-kit/core'
 import { Gutter } from '@payloadcms/ui'
+import { useQueryClient } from '@tanstack/react-query'
 import { Ban, Clock, CreditCard, Mail, MapPin, Phone, Plus, Receipt, User } from 'lucide-react'
 import * as React from 'react'
+import { NewOrderDialog } from './NewOrderDialog'
 import { PrintReceiptButton } from './PrintReceiptButton'
 
 // Client-only component to avoid SSR hydration issues with drag-and-drop
@@ -35,7 +38,7 @@ interface KanBanProps {
   initialOrders?: Order[]
 }
 
-const COLUMN_TITLES: Record<string, string> = {
+const COLUMN_TITLES: Record<Order['orderStatus'], string> = {
   open: 'Open',
   kitchen: 'Keuken',
   delivered: 'Afgehaald',
@@ -59,13 +62,6 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
     return `Menu Item #${menuItem}`
   }
 
-  const getMenuItemPrice = (menuItem: number | MenuItem) => {
-    if (typeof menuItem === 'object' && menuItem.price) {
-      return menuItem.price
-    }
-    return 0
-  }
-
   const handleIncreaseTime = () => {
     if (onUpdateOrder && order.orderId) {
       const currentTime = new Date(order.orderDate)
@@ -79,8 +75,11 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
 
   const getFormattedDeliveryDuration = () => {
     const duration = order.deliveryDuration
-    const orderDate = new Date(order.orderDate)
-    const deliveryDate = new Date(orderDate.getTime() + duration * 60 * 1000)
+    if (!duration) return 'Niet ingesteld'
+
+    // Always use acceptedAt since it's now guaranteed to exist when deliveryDuration is set
+    const startDate = new Date(order.acceptedAt!)
+    const deliveryDate = new Date(startDate.getTime() + duration * 60 * 1000)
 
     return deliveryDate.toLocaleString('nl-NL', {
       hour: '2-digit',
@@ -164,10 +163,10 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
               <div className="space-y-2">
                 <Select
                   value={order.orderStatus || 'open'}
-                  onValueChange={(newStatus) => {
+                  onValueChange={(newStatus: Order['orderStatus']) => {
                     if (onUpdateOrder && order.orderId) {
                       onUpdateOrder(order.orderId, {
-                        orderStatus: newStatus as 'open' | 'kitchen' | 'delivered' | 'cancelled',
+                        orderStatus: newStatus,
                       })
                     }
                   }}
@@ -239,14 +238,16 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
             <div className="bg-elevation-50 border border-border/50 rounded-xl p-4 hover:shadow-sm transition-shadow">
               <h3 className="text-xl font-semibold mb-3">Bestelde Items</h3>
               <div className="flex flex-col gap-2">
-                {order.orderItems?.map((item, index) => (
+                {summarizeOrderItems(order).map((item, index) => (
                   <div
                     key={index}
                     className="bg-card dark:bg-background/50 border border-border/30 rounded-lg px-3 py-2 transition-colors"
                   >
                     <div className="flex justify-between items-start gap-3">
                       <div className="flex-1">
-                        <div className="text-lg ">{getMenuItemName(item.menuItem)}</div>
+                        <div className="text-lg font-medium flex items-center gap-2">
+                          {item.quantity} x {getMenuItemName(item.menuItem)}
+                        </div>
                         {item.answers && item.answers.length > 0 && (
                           <ul>
                             {item.answers.map((answer, answerIndex) => (
@@ -257,8 +258,8 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
                           </ul>
                         )}
                       </div>
-                      <div className="text-primary">
-                        {formatToEuro(getMenuItemPrice(item.menuItem))}
+                      <div className="text-primary font-medium">
+                        {formatToEuro(item.price * item.quantity)}
                       </div>
                     </div>
                   </div>
@@ -309,10 +310,15 @@ interface OrderCardProps
 
 function OrderCard({ order, asHandle, onOrderClick, ...props }: OrderCardProps) {
   function determineStatusColor() {
-    const orderDate = new Date(order.orderDate)
-    const deliveryDate = new Date(orderDate.getTime() + Number(order.deliveryDuration) * 60 * 1000)
+    const duration = order.deliveryDuration
+    if (!duration) return 'bg-order-status-open' // Default color for unaccepted orders
+
+    // Always use acceptedAt since it's now guaranteed to exist when deliveryDuration is set
+    const startDate = new Date(order.acceptedAt!)
+    const deliveryDate = new Date(startDate.getTime() + duration * 60 * 1000)
 
     const currentDate = new Date()
+    const orderDate = new Date(order.orderDate)
     const oldOrder = orderDate.getDate() < currentDate.getDate()
 
     if (oldOrder || order.orderStatus === 'delivered') {
@@ -476,7 +482,7 @@ function OrderColumn({ value, orders, isOverlay, onOrderClick, ...props }: Order
       >
         <div className="flex items-center gap-3">
           <span className="font-semibold " style={{ color: 'var(--theme-text)' }}>
-            {COLUMN_TITLES[value]}
+            {COLUMN_TITLES[value as Order['orderStatus']]}
           </span>
           <Badge variant="secondary" className="text-xs">
             {safeOrders.length}
@@ -499,7 +505,9 @@ function OrderColumn({ value, orders, isOverlay, onOrderClick, ...props }: Order
               <Clock className="h-6 w-6 text-foreground" />
             </div>
             <p className="text-foreground font-medium">Geen orders</p>
-            <p className="text-foreground mt-1">{COLUMN_TITLES[value]} is leeg</p>
+            <p className="text-foreground mt-1">
+              {COLUMN_TITLES[value as Order['orderStatus']]} is leeg
+            </p>
           </div>
         )}
       </KanbanColumnContent>
@@ -512,14 +520,55 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
   const [selectedOrder, setSelectedOrder] = React.useState<Order | null>(null)
   const [isDialogOpen, setIsDialogOpen] = React.useState(false)
 
+  // New order dialog state
+  const [newOrder, setNewOrder] = React.useState<Order | null>(null)
+  const [isNewOrderDialogOpen, setIsNewOrderDialogOpen] = React.useState(false)
+  const previousOrderIdsRef = React.useRef<Set<string>>(new Set())
+
   // Date state
   const [selectedDate, setSelectedDate] = React.useState<Date>(() => {
     return new Date() // Default to today
   })
 
-  // Orders state
-  const [orders, setOrders] = React.useState<Order[]>(initialOrders)
-  const [isLoading, setIsLoading] = React.useState(false)
+  // Use TanStack Query for orders with automatic refetching
+  const { data: serverOrders = initialOrders, isLoading } = useOrders({
+    date: selectedDate,
+    enabled: true,
+  })
+
+  // Local state for immediate drag feedback
+  const [orders, setOrders] = React.useState<Order[]>(serverOrders)
+
+  // Update local state when server data changes
+  React.useEffect(() => {
+    setOrders(serverOrders)
+  }, [serverOrders])
+
+  // Detect new orders and show dialog
+  React.useEffect(() => {
+    if (serverOrders.length > 0) {
+      const currentOrderIds = new Set(serverOrders.map((order) => order.orderId))
+
+      // Find new orders (deliveryDuration is null and not in previous set)
+      const newOrders = serverOrders.filter(
+        (order) =>
+          order.deliveryDuration === null &&
+          !previousOrderIdsRef.current.has(order.orderId) &&
+          order.orderStatus === 'open',
+      )
+
+      if (newOrders.length > 0 && !isNewOrderDialogOpen) {
+        // Show dialog for the first new order
+        setNewOrder(newOrders[0])
+        setIsNewOrderDialogOpen(true)
+      }
+
+      // Update previous order IDs ref
+      previousOrderIdsRef.current = currentOrderIds
+    }
+  }, [serverOrders, isNewOrderDialogOpen])
+
+  const queryClient = useQueryClient()
 
   // Create columns from orders - memoized to prevent infinite loops
   const columns = React.useMemo(() => {
@@ -554,31 +603,29 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
     }, 300) // Match animation duration
   }, [])
 
-  // Handle drag operations with state updates and status detection
-  const handleValueChange = React.useCallback(
-    (newColumns: Record<string, Order[]>) => {
-      // Update local state immediately for smooth drag experience
-      setOrders((prevOrders) => {
-        const updatedOrders = [...prevOrders]
+  // Handle drag operations with immediate visual feedback
+  const handleValueChange = React.useCallback((newColumns: Record<string, Order[]>) => {
+    // Update local state immediately for smooth drag experience
+    // This provides visual feedback while dragging
+    setOrders((prevOrders) => {
+      const updatedOrders = [...prevOrders]
 
-        // Update order statuses locally
-        Object.entries(newColumns).forEach(([status, orders]) => {
-          orders.forEach((draggedOrder) => {
-            const orderIndex = updatedOrders.findIndex((o) => o.id === draggedOrder.id)
-            if (orderIndex !== -1) {
-              updatedOrders[orderIndex] = {
-                ...updatedOrders[orderIndex],
-                orderStatus: status as any,
-              }
+      // Update order statuses locally for immediate visual feedback
+      Object.entries(newColumns).forEach(([status, orders]) => {
+        orders.forEach((draggedOrder) => {
+          const orderIndex = updatedOrders.findIndex((o) => o.id === draggedOrder.id)
+          if (orderIndex !== -1) {
+            updatedOrders[orderIndex] = {
+              ...updatedOrders[orderIndex],
+              orderStatus: status as Order['orderStatus'],
             }
-          })
+          }
         })
-
-        return updatedOrders
       })
-    },
-    [columns],
-  )
+
+      return updatedOrders
+    })
+  }, [])
 
   // Handle drag end - update database when drag is complete
   const handleDragEnd = React.useCallback(
@@ -599,24 +646,30 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
       }
 
       // Find target container from over element
-      const overContainer =
-        Object.keys(columns).find((status) =>
-          columns[status].some((o) => o.id.toString() === over.id.toString()),
-        ) || over.id.toString() // If over.id is a column ID
+      let overContainer: string
+
+      // Check if over.id is a column ID (valid status)
+      const validStatuses: Order['orderStatus'][] = ['open', 'kitchen', 'delivered', 'cancelled']
+      if (validStatuses.includes(over.id.toString() as Order['orderStatus'])) {
+        overContainer = over.id.toString()
+      } else {
+        // If over.id is an order ID, find which column it belongs to
+        overContainer =
+          Object.keys(columns).find((status) =>
+            columns[status].some((o) => o.id.toString() === over.id.toString()),
+          ) || 'open' // Default fallback
+      }
 
       updateOrderStatus(order.orderId, overContainer)
         .then(() => {
-          // Refresh orders to get the latest data
-          fetchOrdersForDate(selectedDate)
+          // Invalidate and refetch orders using TanStack Query
+          queryClient.invalidateQueries({
+            queryKey: ['orders', selectedDate.toISOString().split('T')[0]],
+          })
         })
         .catch((error) => {
           console.error('Failed to update order status:', error)
-          // Revert the order status on error
-          setOrders((prevOrders) =>
-            prevOrders.map((o) =>
-              o.id === order.id ? { ...o, orderStatus: order.orderStatus as any } : o,
-            ),
-          )
+          // TanStack Query will handle error states automatically
         })
     },
     [orders, columns, selectedDate],
@@ -624,44 +677,12 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
 
   const getItemValue = React.useCallback((item: Order) => item.id.toString(), [])
 
-  // Function to fetch orders for a specific date
-  const fetchOrdersForDate = async (date: Date) => {
-    setIsLoading(true)
-    try {
-      // Use local date formatting to avoid timezone issues
-      const year = date.getFullYear()
-      const month = String(date.getMonth() + 1).padStart(2, '0')
-      const day = String(date.getDate()).padStart(2, '0')
-      const dateString = `${year}-${month}-${day}`
-
-      const response = await fetch(`/api/orders?date=${dateString}`)
-      if (response.ok) {
-        const data = await response.json()
-        setOrders(data.orders || [])
-      } else {
-        console.error('Failed to fetch orders for date:', dateString)
-      }
-    } catch (error) {
-      console.error('Error fetching orders:', error)
-    } finally {
-      setIsLoading(false)
-    }
-  }
-
   // Handle date change
   const handleDateChange = React.useCallback((newDate: Date | undefined) => {
     if (newDate) {
       setSelectedDate(newDate)
-      fetchOrdersForDate(newDate)
     }
   }, [])
-
-  // Fetch orders for the initial date on component mount
-  React.useEffect(() => {
-    if (selectedDate) {
-      fetchOrdersForDate(selectedDate)
-    }
-  }, []) // Only run on mount
 
   // Function to update order status in the database
   const updateOrderStatus = async (orderId: string, newStatus: string) => {
@@ -711,10 +732,10 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
       // Close dialog
       handleDialogClose()
 
-      // Update local state
-      setOrders((prevOrders) =>
-        prevOrders.map((order) => (order.orderId === orderId ? { ...order, ...updates } : order)),
-      )
+      // Invalidate and refetch orders using TanStack Query
+      queryClient.invalidateQueries({
+        queryKey: ['orders', selectedDate.toISOString().split('T')[0]],
+      })
 
       // Update selected order if it's the same one
       if (selectedOrder?.orderId === orderId) {
@@ -725,15 +746,55 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
     }
   }
 
+  const handleAcceptOrder = async (orderId: string, deliveryDuration: number) => {
+    try {
+      const response = await fetch('/api/orders/accept', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          orderId: orderId,
+          deliveryDuration: deliveryDuration,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to accept order')
+      }
+
+      // Invalidate and refetch orders using TanStack Query
+      queryClient.invalidateQueries({
+        queryKey: ['orders', selectedDate.toISOString().split('T')[0]],
+      })
+
+      // Close new order dialog
+      setIsNewOrderDialogOpen(false)
+      setNewOrder(null)
+    } catch (error) {
+      console.error('Failed to accept order:', error)
+    }
+  }
+
   return (
     <Gutter>
       <div className="w-full">
         <div className="mb-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
             <div>
-              <h1 className="text-2xl font-semibold mb-2" style={{ color: 'var(--theme-text)' }}>
-                Bestellingen
-              </h1>
+              <div className="flex items-center gap-3 mb-2">
+                <h1 className="text-2xl font-semibold" style={{ color: 'var(--theme-text)' }}>
+                  Bestellingen
+                </h1>
+                {isLoading && (
+                  <div
+                    className="flex items-center gap-2 text-sm"
+                    style={{ color: 'var(--theme-text-50)' }}
+                  >
+                    <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                  </div>
+                )}
+              </div>
               <p style={{ color: 'var(--theme-text-50)' }} className="mb-2">
                 Selecteer een datum:
               </p>
@@ -789,6 +850,17 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
         isOpen={isDialogOpen}
         onClose={handleDialogClose}
         onUpdateOrder={handleUpdateOrder}
+      />
+
+      {/* New Order Dialog */}
+      <NewOrderDialog
+        order={newOrder}
+        isOpen={isNewOrderDialogOpen}
+        onClose={() => {
+          setIsNewOrderDialogOpen(false)
+          setNewOrder(null)
+        }}
+        onAccept={handleAcceptOrder}
       />
     </Gutter>
   )

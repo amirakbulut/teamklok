@@ -1,26 +1,22 @@
 'use client'
 
 import { OrderItem } from '@/components/Menu/MenuItemModal'
+import { Order } from '@/payload-types'
+import { CustomerInfo } from '@/types'
 import { useEffect, useState } from 'react'
-
-interface CustomerInfo {
-  name: string
-  email: string
-  phone: string
-  address: string
-  houseNumber: string
-  city: string
-  postalCode: string
-  deliveryMethod: 'delivery' | 'pickup'
-  paymentMethod: 'online' | 'cash' | 'cash_pin'
-}
 
 const CART_STORAGE_KEY = 'lapizza-cart'
 const CUSTOMER_STORAGE_KEY = 'lapizza-customer'
 
 export const useCartStorage = () => {
   const [cartItems, setCartItems] = useState<OrderItem[]>([])
-  const [customerInfo, setCustomerInfo] = useState<CustomerInfo>({
+  // todo: seperate delivery method and payment method from customer info, to orderInfo maybe?
+  const [customerInfo, setCustomerInfo] = useState<
+    CustomerInfo & {
+      deliveryMethod: Order['deliveryMethod']
+      paymentMethod: Order['paymentMethod']
+    }
+  >({
     name: '',
     email: '',
     phone: '',
@@ -31,6 +27,7 @@ export const useCartStorage = () => {
     deliveryMethod: 'delivery',
     paymentMethod: 'online',
   })
+
   const [isLoaded, setIsLoaded] = useState(false)
 
   // Load from localStorage on mount
