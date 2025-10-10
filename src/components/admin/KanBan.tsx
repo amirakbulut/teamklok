@@ -26,7 +26,19 @@ import { cn, formatToEuro, summarizeOrderItems } from '@/utilities'
 import { DragEndEvent } from '@dnd-kit/core'
 import { Gutter } from '@payloadcms/ui'
 import { useQueryClient } from '@tanstack/react-query'
-import { Ban, Clock, CreditCard, Mail, MapPin, Phone, Plus, Receipt, User } from 'lucide-react'
+import {
+  Ban,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  Mail,
+  MapPin,
+  Phone,
+  Plus,
+  Receipt,
+  User,
+} from 'lucide-react'
 import * as React from 'react'
 import { NewOrderDialog } from './NewOrderDialog'
 import { PrintReceiptButton } from './PrintReceiptButton'
@@ -795,10 +807,36 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
                   </div>
                 )}
               </div>
-              <p style={{ color: 'var(--theme-text-50)' }} className="mb-2">
-                Selecteer een datum:
-              </p>
-              <DatePicker date={selectedDate} setDate={handleDateChange} />
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+                <div>
+                  <p style={{ color: 'var(--theme-text-50)' }} className="mb-2">
+                    Selecteer een datum:
+                  </p>
+                  <DatePicker date={selectedDate} setDate={handleDateChange} />
+                </div>
+
+                {/* previous and next buttons */}
+                <div className="flex flex-row gap-2 mt-2 sm:mt-auto">
+                  <Button
+                    variant="outline"
+                    className="text-base flex-1"
+                    onClick={() =>
+                      handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() - 1)))
+                    }
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="text-base flex-1"
+                    onClick={() =>
+                      handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() + 1)))
+                    }
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

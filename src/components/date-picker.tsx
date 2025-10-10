@@ -16,7 +16,7 @@ export function DatePicker({ date, setDate }: { date: Date; setDate: (date: Date
           <Button
             variant="outline"
             className={cn(
-              'w-[280px] justify-start text-left font-normal hover:cursor-pointer',
+              'w-full sm:w-[280px] justify-start text-left font-normal hover:cursor-pointer',
               !date && 'text-muted-foreground',
             )}
           >
