@@ -90,7 +90,7 @@ export const Orders: CollectionConfig = {
         },
         {
           label: 'Afgerond',
-          value: 'delivered',
+          value: 'completed',
         },
         {
           label: 'Geannuleerd',

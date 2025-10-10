@@ -939,7 +939,7 @@ export interface Order {
         id?: string | null;
       }[]
     | null;
-  orderStatus: 'open' | 'kitchen' | 'delivered' | 'cancelled';
+  orderStatus: 'open' | 'kitchen' | 'completed' | 'cancelled';
   orderTotal: number;
   deliveryAddress: string;
   /**

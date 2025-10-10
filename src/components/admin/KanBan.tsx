@@ -53,7 +53,7 @@ interface KanBanProps {
 const COLUMN_TITLES: Record<Order['orderStatus'], string> = {
   open: 'Open',
   kitchen: 'Keuken',
-  delivered: 'Afgehaald',
+  completed: 'Afgerond',
   cancelled: 'Geannuleerd',
 }
 
@@ -189,7 +189,7 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
                   <SelectContent>
                     <SelectItem value="open">Open</SelectItem>
                     <SelectItem value="kitchen">Keuken</SelectItem>
-                    <SelectItem value="delivered">Afgerond</SelectItem>
+                    <SelectItem value="completed">Afgerond</SelectItem>
                     <SelectItem value="cancelled">Geannuleerd</SelectItem>
                   </SelectContent>
                 </Select>
@@ -333,8 +333,8 @@ function OrderCard({ order, asHandle, onOrderClick, ...props }: OrderCardProps) 
     const orderDate = new Date(order.orderDate)
     const oldOrder = orderDate.getDate() < currentDate.getDate()
 
-    if (oldOrder || order.orderStatus === 'delivered') {
-      return 'bg-order-status-delivered'
+    if (oldOrder || order.orderStatus === 'completed') {
+      return 'bg-order-status-completed'
     }
 
     // to do: allow set deliverytime on new orders
@@ -587,7 +587,7 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
     const groupedOrders: Record<string, Order[]> = {
       open: [],
       kitchen: [],
-      delivered: [],
+      completed: [],
       cancelled: [],
     }
 
@@ -661,7 +661,7 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
       let overContainer: string
 
       // Check if over.id is a column ID (valid status)
-      const validStatuses: Order['orderStatus'][] = ['open', 'kitchen', 'delivered', 'cancelled']
+      const validStatuses: Order['orderStatus'][] = ['open', 'kitchen', 'completed', 'cancelled']
       if (validStatuses.includes(over.id.toString() as Order['orderStatus'])) {
         overContainer = over.id.toString()
       } else {

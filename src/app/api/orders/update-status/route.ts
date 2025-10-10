@@ -30,7 +30,7 @@ export async function PATCH(request: NextRequest) {
 
     // Validate order status
     // todo: use Zod for runtime validation
-    const validStatuses: Order['orderStatus'][] = ['open', 'kitchen', 'delivered', 'cancelled']
+    const validStatuses: Order['orderStatus'][] = ['open', 'kitchen', 'completed', 'cancelled']
 
     if (!validStatuses.includes(orderStatus)) {
       return NextResponse.json(
