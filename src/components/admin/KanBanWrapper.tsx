@@ -17,10 +17,28 @@ export default async function KanBanWrapper({
   const orders = await initPageResult.req.payload.find({
     collection: 'orders',
     where: {
-      orderDate: {
-        greater_than_equal: startOfDay.toISOString(),
-        less_than: endOfDay.toISOString(),
-      },
+      and: [
+        {
+          orderDate: {
+            greater_than_equal: startOfDay.toISOString(),
+            less_than: endOfDay.toISOString(),
+          },
+        },
+        {
+          or: [
+            {
+              paymentMethod: {
+                not_equals: 'online',
+              },
+            },
+            {
+              paymentStatus: {
+                not_in: ['not_paid', 'processing'],
+              },
+            },
+          ],
+        },
+      ],
     },
     depth: 2,
     sort: 'orderDate',

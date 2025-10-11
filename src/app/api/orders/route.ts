@@ -32,6 +32,25 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Exclude orders where paymentMethod is "online" AND paymentStatus is "not_paid" or "processing"
+    query.and = [
+      ...(query.and || []),
+      {
+        or: [
+          {
+            paymentMethod: {
+              not_equals: 'online',
+            },
+          },
+          {
+            paymentStatus: {
+              not_in: ['not_paid', 'processing'],
+            },
+          },
+        ],
+      },
+    ]
+
     // Fetch orders with the query
     const result = await payload.find({
       collection: 'orders',
