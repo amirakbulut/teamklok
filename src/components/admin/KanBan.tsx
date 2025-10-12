@@ -40,7 +40,6 @@ import {
   User,
 } from 'lucide-react'
 import * as React from 'react'
-import { NewOrderDialog } from './NewOrderDialog'
 import { PrintReceiptButton } from './PrintReceiptButton'
 
 // Client-only component to avoid SSR hydration issues with drag-and-drop
@@ -532,20 +531,19 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
   const [selectedOrder, setSelectedOrder] = React.useState<Order | null>(null)
   const [isDialogOpen, setIsDialogOpen] = React.useState(false)
 
-  // New order dialog state
-  const [newOrder, setNewOrder] = React.useState<Order | null>(null)
-  const [isNewOrderDialogOpen, setIsNewOrderDialogOpen] = React.useState(false)
-  const previousOrderIdsRef = React.useRef<Set<string>>(new Set())
-
   // Date state
   const [selectedDate, setSelectedDate] = React.useState<Date>(() => {
     return new Date() // Default to today
   })
 
   // Use TanStack Query for orders with automatic refetching
-  const { data: serverOrders = initialOrders, isLoading } = useOrders({
+  const {
+    data: serverOrders = initialOrders,
+    isLoading,
+    updateOrderStatus,
+  } = useOrders({
     date: selectedDate,
-    enabled: true,
+    enabled: selectedDate.toDateString() !== new Date().toDateString(),
   })
 
   // Local state for immediate drag feedback
@@ -555,30 +553,6 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
   React.useEffect(() => {
     setOrders(serverOrders)
   }, [serverOrders])
-
-  // Detect new orders and show dialog
-  React.useEffect(() => {
-    if (serverOrders.length > 0) {
-      const currentOrderIds = new Set(serverOrders.map((order) => order.orderId))
-
-      // Find new orders (deliveryDuration is null and not in previous set)
-      const newOrders = serverOrders.filter(
-        (order) =>
-          order.deliveryDuration === null &&
-          !previousOrderIdsRef.current.has(order.orderId) &&
-          order.orderStatus === 'open',
-      )
-
-      if (newOrders.length > 0 && !isNewOrderDialogOpen) {
-        // Show dialog for the first new order
-        setNewOrder(newOrders[0])
-        setIsNewOrderDialogOpen(true)
-      }
-
-      // Update previous order IDs ref
-      previousOrderIdsRef.current = currentOrderIds
-    }
-  }, [serverOrders, isNewOrderDialogOpen])
 
   const queryClient = useQueryClient()
 
@@ -672,17 +646,10 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
           ) || 'open' // Default fallback
       }
 
-      updateOrderStatus(order.orderId, overContainer)
-        .then(() => {
-          // Invalidate and refetch orders using TanStack Query
-          queryClient.invalidateQueries({
-            queryKey: ['orders', selectedDate.toISOString().split('T')[0]],
-          })
-        })
-        .catch((error) => {
-          console.error('Failed to update order status:', error)
-          // TanStack Query will handle error states automatically
-        })
+      updateOrderStatus(order.orderId, overContainer).catch((error) => {
+        console.error('Failed to update order status:', error)
+        // TanStack Query will handle error states automatically
+      })
     },
     [orders, columns, selectedDate],
   )
@@ -695,31 +662,6 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
       setSelectedDate(newDate)
     }
   }, [])
-
-  // Function to update order status in the database
-  const updateOrderStatus = async (orderId: string, newStatus: string) => {
-    try {
-      const response = await fetch('/api/orders/update-status', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          orderId: orderId,
-          orderStatus: newStatus,
-        }),
-      })
-
-      const responseData = await response.json()
-
-      if (!response.ok) {
-        throw new Error(`Failed to update order status: ${responseData.error || 'Unknown error'}`)
-      }
-    } catch (error) {
-      console.error('Error updating order status:', error)
-      // You might want to show a toast notification here
-    }
-  }
 
   const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {
     try {
@@ -755,36 +697,6 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
       }
     } catch (error) {
       console.error('Failed to update order:', error)
-    }
-  }
-
-  const handleAcceptOrder = async (orderId: string, deliveryDuration: number) => {
-    try {
-      const response = await fetch('/api/orders/accept', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          orderId: orderId,
-          deliveryDuration: deliveryDuration,
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to accept order')
-      }
-
-      // Invalidate and refetch orders using TanStack Query
-      queryClient.invalidateQueries({
-        queryKey: ['orders', selectedDate.toISOString().split('T')[0]],
-      })
-
-      // Close new order dialog
-      setIsNewOrderDialogOpen(false)
-      setNewOrder(null)
-    } catch (error) {
-      console.error('Failed to accept order:', error)
     }
   }
 
@@ -888,17 +800,6 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
         isOpen={isDialogOpen}
         onClose={handleDialogClose}
         onUpdateOrder={handleUpdateOrder}
-      />
-
-      {/* New Order Dialog */}
-      <NewOrderDialog
-        order={newOrder}
-        isOpen={isNewOrderDialogOpen}
-        onClose={() => {
-          setIsNewOrderDialogOpen(false)
-          setNewOrder(null)
-        }}
-        onAccept={handleAcceptOrder}
       />
     </Gutter>
   )
