@@ -18,6 +18,10 @@ export function GlobalOrderMonitor() {
   const [isNewOrderDialogOpen, setIsNewOrderDialogOpen] = React.useState(false)
   const previousOrderIdsRef = React.useRef<Set<string>>(new Set())
 
+  // Sound notification state
+  const soundIntervalRef = React.useRef<NodeJS.Timeout | null>(null)
+  const audioRef = React.useRef<HTMLAudioElement | null>(null)
+
   // Detect new orders and show dialog
   React.useEffect(() => {
     if (globalOrders.length > 0) {
@@ -41,6 +45,59 @@ export function GlobalOrderMonitor() {
       previousOrderIdsRef.current = currentOrderIds
     }
   }, [globalOrders, isNewOrderDialogOpen])
+
+  // Sound notification effect
+  React.useEffect(() => {
+    // Initialize audio element
+    if (!audioRef.current) {
+      audioRef.current = new Audio('/audio/order-notification.mp3')
+      audioRef.current.preload = 'auto'
+    }
+
+    // Check if there are any pending orders (unaccepted orders)
+    const hasPendingOrders = globalOrders.some(
+      (order) => order.deliveryDuration === null && order.orderStatus === 'open',
+    )
+
+    if (hasPendingOrders) {
+      // Start playing sound every 5 seconds
+      const playSound = () => {
+        if (audioRef.current) {
+          audioRef.current.play().catch((error) => {
+            console.warn('Could not play notification sound:', error)
+          })
+        }
+      }
+
+      // Play immediately
+      playSound()
+
+      // Set up interval to play every 5 seconds
+      soundIntervalRef.current = setInterval(playSound, 10000)
+
+      return () => {
+        if (soundIntervalRef.current) {
+          clearInterval(soundIntervalRef.current)
+          soundIntervalRef.current = null
+        }
+      }
+    } else {
+      // Stop sound if no pending orders
+      if (soundIntervalRef.current) {
+        clearInterval(soundIntervalRef.current)
+        soundIntervalRef.current = null
+      }
+    }
+  }, [globalOrders])
+
+  // Cleanup on unmount
+  React.useEffect(() => {
+    return () => {
+      if (soundIntervalRef.current) {
+        clearInterval(soundIntervalRef.current)
+      }
+    }
+  }, [])
 
   const handleAcceptOrder = React.useCallback(
     async (orderId: string, deliveryDuration: number) => {

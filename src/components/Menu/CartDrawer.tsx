@@ -76,7 +76,7 @@ export const CartDrawer = ({
           </div>
 
           {/* Content */}
-          <ScrollArea className="flex-1 p-3">
+          <ScrollArea className="flex-1 p-3 scrollbar-hide overflow-y-auto">
             {showCheckout ? (
               <CheckoutForm cartItems={cartItems} onClose={() => setShowCheckout(false)} />
             ) : cartItems.length === 0 ? (
