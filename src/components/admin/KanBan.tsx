@@ -81,7 +81,7 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
 
   const getFormattedDeliveryDuration = () => {
     const duration = order.deliveryDuration
-    if (!duration) return 'Niet ingesteld'
+    if (!duration) return 'Z.S.M.'
 
     // Always use acceptedAt since it's now guaranteed to exist when deliveryDuration is set
     const startDate = new Date(order.acceptedAt!)
