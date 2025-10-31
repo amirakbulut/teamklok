@@ -40,11 +40,11 @@ export function PrintReceiptButton({
 
   const handlePrint = () => {
     // Get summarized order items
-    const summarizedItems = summarizeOrderItems(order)
+    const summarizedItems = summarizeOrderItems(order.orderItems || [])
 
     // Calculate totals
     const itemsTotal = summarizedItems.reduce((total, item) => {
-      return total + item.price * item.quantity
+      return total + (item.singlePrice || 0) * item.quantity
     }, 0)
 
     const deliveryCosts = order.deliveryCosts || 0
@@ -94,24 +94,33 @@ export function PrintReceiptButton({
       <!-- Items -->
       ${summarizedItems
         .map((item) => {
-          const itemPrice = item.price * item.quantity
+          const itemPrice = item.singlePrice || 0 * item.quantity
           return `
           <div style="display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px dotted #ccc;">
             <div style="flex: 1; font-weight: bold; font-size: 13px;">
-              ${item.quantity} x ${getMenuItemName(item.menuItem)}
+              ${item.quantity} x ${item.label}
               ${
-                item.answers && item.answers.length > 0
+                item.options && item.options.length > 0
                   ? `
-                <div style="font-size: 13px; font-weight: normal; color: #666; margin-top: 2px; font-style: italic;">
-                  ${item.answers.map((answer) => `<div>• ${answer.answer}</div>`).join('')}
+                <div style="font-size: 13px; font-weight: normal; color: #666; margin-top: 2px; font-style: italic; padding-left: 10px; " >
+                  ${item.options.map((option) => `<div>• ${option.option}</div>`).join('')}
                 </div>
               `
                   : ''
               }
-            </div>
-            <div style="font-weight: bold;">${formatToEuro(itemPrice)}</div>
-          </div>
-        `
+                ${
+                  item.customWish
+                    ? `
+                  <div style="font-size: 13px; margin-top: 2px; ">
+                    <span style="font-weight: bold; padding-left: 10px; ">Extra wensen: </span> ${item.customWish}
+                  </div>
+                  `
+                    : ''
+                }
+                </div>
+                <div style="font-weight: bold;">${formatToEuro(itemPrice)}</div>
+              </div>
+            `
         })
         .join('')}
 

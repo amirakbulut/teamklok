@@ -852,7 +852,7 @@ export interface MenuCategory {
  */
 export interface MenuItem {
   id: number;
-  'Op voorraad'?: boolean | null;
+  visible?: boolean | null;
   title: string;
   description: string;
   image?: (number | null) | Media;
@@ -929,13 +929,15 @@ export interface Order {
   orderItems?:
     | {
         menuItem: number | MenuItem;
-        answers?:
+        options?:
           | {
               question: string;
-              answer: string;
+              option: string;
+              price?: number | null;
               id?: string | null;
             }[]
           | null;
+        customWish?: string | null;
         id?: string | null;
       }[]
     | null;
@@ -1580,7 +1582,7 @@ export interface MenuCategoriesSelect<T extends boolean = true> {
  * via the `definition` "menu-items_select".
  */
 export interface MenuItemsSelect<T extends boolean = true> {
-  'Op voorraad'?: T;
+  visible?: T;
   title?: T;
   description?: T;
   image?: T;
@@ -1654,13 +1656,15 @@ export interface OrdersSelect<T extends boolean = true> {
     | T
     | {
         menuItem?: T;
-        answers?:
+        options?:
           | T
           | {
               question?: T;
-              answer?: T;
+              option?: T;
+              price?: T;
               id?: T;
             };
+        customWish?: T;
         id?: T;
       };
   orderStatus?: T;

@@ -6,6 +6,15 @@ export const Orders: CollectionConfig = {
     singular: 'Order',
     plural: 'Orders',
   },
+  admin: {
+    components: {
+      views: {
+        list: {
+          Component: '@/components/admin/KanBan',
+        },
+      },
+    },
+  },
   fields: [
     {
       name: 'orderId',
@@ -57,7 +66,7 @@ export const Orders: CollectionConfig = {
           },
         },
         {
-          name: 'answers',
+          name: 'options',
           type: 'array',
           fields: [
             {
@@ -66,11 +75,20 @@ export const Orders: CollectionConfig = {
               required: true,
             },
             {
-              name: 'answer',
+              name: 'option',
               type: 'text',
               required: true,
             },
+            {
+              name: 'price',
+              type: 'number',
+            },
           ],
+        },
+        {
+          name: 'customWish',
+          type: 'text',
+          required: false,
         },
       ],
     },

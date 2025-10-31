@@ -1,4 +1,4 @@
-import type { OrderItem } from '@/components/Menu/MenuItemModal'
+import type { OrderItem } from '@/types'
 
 /**
  * Calculate the total price for a single order item including keuzemenu selections
@@ -7,14 +7,16 @@ export const calculateItemPrice = (item: OrderItem): number => {
   let total = item.menuItem.price * item.quantity
 
   // Add keuzemenu option prices
-  item.keuzemenuSelections.forEach((selection) => {
-    if (selection.price) {
-      total +=
-        selection.price *
-        (Array.isArray(selection.answer) ? selection.answer.length : 1) *
-        item.quantity
-    }
-  })
+  Array.isArray(item.options) &&
+    item.options.length > 0 &&
+    item.options.forEach((selection) => {
+      if (selection.price) {
+        total +=
+          selection.price *
+          (Array.isArray(selection.option) ? selection.option.length : 1) *
+          item.quantity
+      }
+    })
 
   return total
 }

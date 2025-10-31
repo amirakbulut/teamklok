@@ -1,3 +1,4 @@
+import type { OrderItem } from '@/types'
 import { calculateItemPrice, calculateTotalPrice, getTotalItems } from '@/utilities'
 import { Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
@@ -12,7 +13,6 @@ import {
   Separator,
 } from '..'
 import { CheckoutForm } from './CheckoutForm'
-import { OrderItem } from './MenuItemModal'
 
 interface CartDrawerProps {
   isOpen: boolean
@@ -95,7 +95,7 @@ export const CartDrawer = ({
               <div className="space-y-3">
                 {cartItems.map((item, index) => (
                   <Card
-                    key={index}
+                    key={`${item.menuItem.id}-${index}-${item.customWishes || ''}-${JSON.stringify(item.options)}`}
                     className={`relative transition-all duration-200 ${
                       removingItem === index ? 'opacity-50 scale-95' : 'hover:shadow-sm'
                     }`}
@@ -114,21 +114,23 @@ export const CartDrawer = ({
                     </CardHeader>
                     <CardContent className="pt-0">
                       {/* Keuzemenu selections */}
-                      {item.keuzemenuSelections.length > 0 && (
+                      {Array.isArray(item.options) && item.options.length > 0 && (
                         <div className="space-y-1.5 mb-2">
-                          {item.keuzemenuSelections.map((selection) => {
-                            if (Array.isArray(selection.answer)) {
+                          {item.options.map((selection, selectionIndex) => {
+                            if (Array.isArray(selection.option)) {
                               // Multiple selections (checkbox)
                               return (
-                                <div key={selection.questionId}>
+                                <div key={`${selection.questionId}-${selectionIndex}`}>
                                   <div className="flex items-start gap-1.5">
                                     {/* <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400 mt-0.5 shrink-0" /> */}
                                     <div className="flex-1">
                                       <div className="space-y-0.5">
-                                        {selection.answer.map((answer, answerIndex) => (
-                                          <div key={answerIndex}>
+                                        {selection.option.map((option, optionIndex) => (
+                                          <div
+                                            key={`${selection.questionId}-${selectionIndex}-${optionIndex}`}
+                                          >
                                             <span className="flex items-center justify-between gap-1 text-sm">
-                                              <span>{answer}</span>
+                                              <span>{option}</span>
                                               <PriceDisplay
                                                 price={selection?.price || 0 * item.quantity}
                                                 size="sm"
@@ -145,11 +147,11 @@ export const CartDrawer = ({
                             } else {
                               // Single selection (radio) or text input
                               return (
-                                <div key={selection.questionId}>
+                                <div key={`${selection.questionId}-${selectionIndex}`}>
                                   <div className="flex items-start gap-1.5">
                                     <div className="flex-1">
                                       <div className="flex items-center justify-between">
-                                        <p className="text-sm">{selection.answer}</p>
+                                        <p className="text-sm">{selection.option}</p>
                                         {selection.price && selection.price > 0 && (
                                           <PriceDisplay
                                             price={selection.price * item.quantity}

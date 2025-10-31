@@ -7,7 +7,7 @@ export { generateMeta } from './generateMeta'
 export { generatePreviewPath } from './generatePreviewPath'
 export { getMediaUrl } from './getMediaUrl'
 export { mergeOpenGraph } from './mergeOpenGraph'
-export { summarizeOrderItems, type SummarizedOrderItem } from './orderSummary'
+export { summarizeOrderItems } from './orderSummary'
 export {
   calculateDeliveryCosts,
   calculateFinalTotal,

@@ -1,6 +1,7 @@
 'use client'
 
 import { DatePicker } from '@/components/date-picker'
+import { OrderSummaryList } from '@/components/Menu/OrderSummaryList'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
@@ -21,7 +22,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useOrders } from '@/hooks/useOrders'
-import type { MenuItem, Order } from '@/payload-types'
+import type { Order } from '@/payload-types'
+import { QueryProvider } from '@/providers/QueryProvider'
 import { cn, formatToEuro, summarizeOrderItems } from '@/utilities'
 import { DragEndEvent } from '@dnd-kit/core'
 import { Gutter } from '@payloadcms/ui'
@@ -65,13 +67,6 @@ interface OrderDetailsDialogProps {
 
 function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDetailsDialogProps) {
   if (!order) return null
-
-  const getMenuItemName = (menuItem: number | MenuItem) => {
-    if (typeof menuItem === 'object' && menuItem.title) {
-      return menuItem.title
-    }
-    return `Menu Item #${menuItem}`
-  }
 
   const handleIncreaseTime = () => {
     if (onUpdateOrder && order.orderId) {
@@ -249,32 +244,7 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
             <div className="bg-elevation-50 border border-border/50 rounded-xl p-4 hover:shadow-sm transition-shadow">
               <h3 className="text-xl font-semibold mb-3">Bestelde Items</h3>
               <div className="flex flex-col gap-2">
-                {summarizeOrderItems(order).map((item, index) => (
-                  <div
-                    key={index}
-                    className="bg-card dark:bg-background/50 border border-border/30 rounded-lg px-3 py-2 transition-colors"
-                  >
-                    <div className="flex justify-between items-start gap-3">
-                      <div className="flex-1">
-                        <div className="text-lg font-medium flex items-center gap-2">
-                          {item.quantity} x {getMenuItemName(item.menuItem)}
-                        </div>
-                        {item.answers && item.answers.length > 0 && (
-                          <ul>
-                            {item.answers.map((answer, answerIndex) => (
-                              <li key={answerIndex} className="px-2 py-1 rounded text-foreground ">
-                                {answer.answer}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                      <div className="text-primary font-medium">
-                        {formatToEuro(item.price * item.quantity)}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                <OrderSummaryList items={summarizeOrderItems(order.orderItems || [])} />
               </div>
             </div>
 
@@ -549,11 +519,6 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
   // Local state for immediate drag feedback
   const [orders, setOrders] = React.useState<Order[]>(serverOrders)
 
-  // Update local state when server data changes
-  React.useEffect(() => {
-    setOrders(serverOrders)
-  }, [serverOrders])
-
   const queryClient = useQueryClient()
 
   // Create columns from orders - memoized to prevent infinite loops
@@ -573,6 +538,25 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
 
     return groupedOrders
   }, [orders])
+
+  // Update local state when server data changes - use a ref to prevent infinite loops
+  const prevOrdersRef = React.useRef<Order[]>(serverOrders)
+  React.useEffect(() => {
+    // Deep comparison to check if orders actually changed
+    const hasChanged =
+      serverOrders.length !== prevOrdersRef.current.length ||
+      serverOrders.some((order, index) => {
+        const prevOrder = prevOrdersRef.current[index]
+        return (
+          !prevOrder || order.id !== prevOrder.id || order.orderStatus !== prevOrder.orderStatus
+        )
+      })
+
+    if (hasChanged) {
+      setOrders(serverOrders)
+      prevOrdersRef.current = serverOrders
+    }
+  }, [serverOrders])
 
   // Handle order click
   const handleOrderClick = React.useCallback((order: Order) => {
@@ -702,105 +686,107 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
 
   return (
     <Gutter>
-      <div className="w-full">
-        <div className="mb-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <h1 className="text-2xl font-semibold" style={{ color: 'var(--theme-text)' }}>
-                  Bestellingen
-                </h1>
-                {isLoading && (
-                  <div
-                    className="flex items-center gap-2 text-sm"
-                    style={{ color: 'var(--theme-text-50)' }}
-                  >
-                    <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-                <div>
-                  <p style={{ color: 'var(--theme-text-50)' }} className="mb-2">
-                    Selecteer een datum:
-                  </p>
-                  <DatePicker date={selectedDate} setDate={handleDateChange} />
+      <QueryProvider>
+        <div className="w-full">
+          <div className="mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+              <div>
+                <div className="flex items-center gap-3 mb-2">
+                  <h1 className="text-2xl font-semibold" style={{ color: 'var(--theme-text)' }}>
+                    Bestellingen
+                  </h1>
+                  {isLoading && (
+                    <div
+                      className="flex items-center gap-2 text-sm"
+                      style={{ color: 'var(--theme-text-50)' }}
+                    >
+                      <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                    </div>
+                  )}
                 </div>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+                  <div>
+                    <p style={{ color: 'var(--theme-text-50)' }} className="mb-2">
+                      Selecteer een datum:
+                    </p>
+                    <DatePicker date={selectedDate} setDate={handleDateChange} />
+                  </div>
 
-                {/* previous and next buttons */}
-                <div className="flex flex-row gap-2 mt-2 sm:mt-auto">
-                  <Button
-                    variant="outline"
-                    className="text-base flex-1"
-                    onClick={() =>
-                      handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() - 1)))
-                    }
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="text-base flex-1"
-                    onClick={() =>
-                      handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() + 1)))
-                    }
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
+                  {/* previous and next buttons */}
+                  <div className="flex flex-row gap-2 mt-2 sm:mt-auto">
+                    <Button
+                      variant="outline"
+                      className="text-base flex-1"
+                      onClick={() =>
+                        handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() - 1)))
+                      }
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="text-base flex-1"
+                      onClick={() =>
+                        handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() + 1)))
+                      }
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div
-          style={{
-            borderColor: 'var(--theme-elevation-200)',
-          }}
-        >
-          <Kanban
-            value={columns}
-            onValueChange={handleValueChange}
-            onDragEnd={handleDragEnd}
-            getItemValue={getItemValue}
+          <div
+            style={{
+              borderColor: 'var(--theme-elevation-200)',
+            }}
           >
-            <KanbanBoard className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 min-h-[500px] w-full">
-              {Object.entries(columns).map(([columnValue, orders]) => (
-                <OrderColumn
-                  key={columnValue}
-                  value={columnValue}
-                  orders={orders}
-                  onOrderClick={handleOrderClick}
-                />
-              ))}
-            </KanbanBoard>
-            <KanbanOverlay>
-              {({ value, variant }) => {
-                if (variant === 'column') {
-                  const orders = columns[value] ?? []
-                  return <OrderColumn value={String(value)} orders={orders} isOverlay />
-                }
+            <Kanban
+              value={columns}
+              onValueChange={handleValueChange}
+              onDragEnd={handleDragEnd}
+              getItemValue={getItemValue}
+            >
+              <KanbanBoard className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 min-h-[500px] w-full">
+                {Object.entries(columns).map(([columnValue, orders]) => (
+                  <OrderColumn
+                    key={columnValue}
+                    value={columnValue}
+                    orders={orders}
+                    onOrderClick={handleOrderClick}
+                  />
+                ))}
+              </KanbanBoard>
+              <KanbanOverlay>
+                {({ value, variant }) => {
+                  if (variant === 'column') {
+                    const orders = columns[value] ?? []
+                    return <OrderColumn value={String(value)} orders={orders} isOverlay />
+                  }
 
-                const order = Object.values(columns)
-                  .flat()
-                  .find((order) => order.id === value)
+                  const order = Object.values(columns)
+                    .flat()
+                    .find((order) => order.id === value)
 
-                if (!order) return null
+                  if (!order) return null
 
-                return <OrderCard order={order} />
-              }}
-            </KanbanOverlay>
-          </Kanban>
+                  return <OrderCard order={order} />
+                }}
+              </KanbanOverlay>
+            </Kanban>
+          </div>
         </div>
-      </div>
 
-      {/* Order Details Dialog */}
-      <OrderDetailsDialog
-        order={selectedOrder}
-        isOpen={isDialogOpen}
-        onClose={handleDialogClose}
-        onUpdateOrder={handleUpdateOrder}
-      />
+        {/* Order Details Dialog */}
+        <OrderDetailsDialog
+          order={selectedOrder}
+          isOpen={isDialogOpen}
+          onClose={handleDialogClose}
+          onUpdateOrder={handleUpdateOrder}
+        />
+      </QueryProvider>
     </Gutter>
   )
 }
@@ -811,7 +797,9 @@ export default function Component(props: KanBanProps) {
     <React.Suspense
       fallback={<div className="flex items-center justify-center h-64">Loading Kanban...</div>}
     >
-      <ClientOnlyKanban {...props} />
+      <QueryProvider>
+        <ClientOnlyKanban {...props} />
+      </QueryProvider>
     </React.Suspense>
   )
 }

@@ -14,6 +14,17 @@ export {
   DialogTitle,
 } from './ui/dialog'
 export { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from './ui/drawer'
+export {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldTitle,
+} from './ui/field'
 export { Input } from './ui/input'
 export { Label } from './ui/label'
 export {

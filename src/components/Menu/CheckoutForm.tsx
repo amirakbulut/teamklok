@@ -1,10 +1,17 @@
 'use client'
 
-import { useCartStorage } from '@/hooks/useCartStorage'
+import { OrderSummaryList } from '@/components/Menu/OrderSummaryList'
+import { useCart } from '@/hooks'
 import { useDeliveryArea } from '@/hooks/useDeliveryArea'
 import { useOrderForm } from '@/hooks/useOrderForm'
 import { Order } from '@/payload-types'
-import { calculateDeliveryCosts, calculateFinalTotal, calculateSubtotal } from '@/utilities'
+import type { OrderItem } from '@/types'
+import {
+  calculateDeliveryCosts,
+  calculateFinalTotal,
+  calculateSubtotal,
+  summarizeOrderItems,
+} from '@/utilities'
 import { useForm } from '@tanstack/react-form'
 import { CreditCard } from 'lucide-react'
 import React from 'react'
@@ -23,7 +30,6 @@ import {
   RadioGroupItem,
   Separator,
 } from '..'
-import { OrderItem } from './MenuItemModal'
 
 interface CheckoutFormProps {
   cartItems: OrderItem[]
@@ -68,7 +74,7 @@ const getStoredCustomerInfo = () => {
 }
 
 export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
-  const { customerInfo, updateCustomerInfo, clearAll, isLoaded } = useCartStorage()
+  const { customerInfo, updateCustomerInfo, clearAll, isLoaded, getSecureCartItems } = useCart()
   const { submitOrder, isSubmitting, error, isSuccess, reset } = useOrderForm()
 
   // Local error state for order submission
@@ -85,7 +91,7 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
 
       try {
         const orderResponse = await submitOrder(
-          cartItems,
+          getSecureCartItems(),
           {
             name: value.name,
             email: value.email,
@@ -100,7 +106,7 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
         )
 
         if (!orderResponse.success) {
-          setOrderError(orderResponse.error)
+          setOrderError(orderResponse.error || 'Er is een fout opgetreden')
         }
 
         // Clear cart and customer info after successful order
@@ -355,27 +361,7 @@ export const CheckoutForm = ({ cartItems, onClose }: CheckoutFormProps) => {
           <CardTitle>Bestellingsoverzicht</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {cartItems.map((item, index) => (
-            <div key={index}>
-              <div key={index} className="flex justify-between text-sm">
-                <span>
-                  {item.quantity}x {item.menuItem.title}
-                </span>
-                <PriceDisplay price={item.menuItem.price * item.quantity} />
-              </div>
-              <div className="flex flex-col justify-between text-sm text-muted-foreground ml-3 italic">
-                {item.customWishes && <span>• {item.customWishes}</span>}
-                {item.keuzemenuSelections.map((selection) => (
-                  <div key={selection.questionId}>
-                    <span>• {selection.answer}</span>
-                    {selection.price && selection.price > 0 && (
-                      <PriceDisplay price={selection.price || 0} size="sm" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+          <OrderSummaryList items={summarizeOrderItems(cartItems)} />
           <Separator />
           <div className="flex justify-between">
             <span>Subtotaal</span>

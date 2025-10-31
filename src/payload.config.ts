@@ -37,12 +37,6 @@ export default buildConfig({
       // Feel free to delete this at any time. Simply remove the line below.
       beforeDashboard: ['@/components/BeforeDashboard'],
       header: ['@/components/Header'],
-      views: {
-        ordersKanban: {
-          path: '/bestellingenlist',
-          Component: '@/components/admin/KanBanWrapper',
-        },
-      },
     },
     importMap: {
       baseDir: path.resolve(dirname),

@@ -1,7 +1,6 @@
 import { createOrder, type CreateOrderData } from '@/actions/order-actions'
-import type { OrderItem } from '@/components/Menu/MenuItemModal'
 import { Order } from '@/payload-types'
-import { CustomerInfo } from '@/types'
+import type { CustomerInfo, SecureCreateOrderData } from '@/types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 export function useOrderForm() {
@@ -18,7 +17,7 @@ export function useOrderForm() {
   })
 
   const submitOrder = async (
-    cartItems: OrderItem[],
+    cartItems: SecureCreateOrderData['cartItems'],
     customerInfo: CustomerInfo,
     deliveryMethod: Order['deliveryMethod'],
     paymentMethod: Order['paymentMethod'],

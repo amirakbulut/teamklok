@@ -1,5 +1,7 @@
 import { getOrder } from '@/actions/order-actions'
+import { OrderSummaryList } from '@/components/Menu/OrderSummaryList'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { summarizeOrderItems } from '@/utilities'
 import { formatToEuro } from '@/utilities/formatToEuro'
 import { CheckCircle, Clock } from 'lucide-react'
 
@@ -32,7 +34,7 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
 
   const order = await getOrder(orderId)
 
-  if (!order) {
+  if (!order.data) {
     return (
       <div className="container max-w-2xl mx-auto py-8">
         <Card>
@@ -69,12 +71,12 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
               <div>
                 <span className="font-medium">Bestelnummer:</span>
                 <br />
-                {order.orderId}
+                {order.data.orderId}
               </div>
               <div>
                 <span className="font-medium">Datum:</span>
                 <br />
-                {new Date(order.orderDate).toLocaleDateString('nl-NL', {
+                {new Date(order.data.orderDate).toLocaleDateString('nl-NL', {
                   year: 'numeric',
                   month: 'long',
                   day: 'numeric',
@@ -85,15 +87,15 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
               <div>
                 <span className="font-medium">Status:</span>
                 <br />
-                <span className="capitalize">{order.orderStatus}</span>
+                <span className="capitalize">{order.data.orderStatus}</span>
               </div>
               <div>
                 <span className="font-medium">Betalingsmethode:</span>
                 <br />
                 <span className="capitalize">
-                  {order.paymentMethod === 'cash'
+                  {order.data.paymentMethod === 'cash'
                     ? 'Contant'
-                    : order.paymentMethod === 'cash_pin'
+                    : order.data.paymentMethod === 'cash_pin'
                       ? 'Contant met pin'
                       : 'Online'}
                 </span>
@@ -105,27 +107,7 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
           <div className="space-y-4">
             <h2 className="text-xl font-semibold">Bestelde items</h2>
             <div className="space-y-2">
-              {order.orderItems?.map((item, index) => (
-                <div
-                  key={index}
-                  className="flex justify-between items-start p-3 bg-muted rounded-lg"
-                >
-                  <div className="flex-1">
-                    <div className="font-medium">
-                      {typeof item.menuItem === 'object' ? item.menuItem.title : 'Menu item'}
-                    </div>
-                    {item.answers && item.answers.length > 0 && (
-                      <div className="text-sm text-muted-foreground mt-1">
-                        {item.answers.map((answer, answerIndex) => (
-                          <div key={answerIndex}>
-                            • {answer.question}: {answer.answer}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
+              <OrderSummaryList items={summarizeOrderItems(order.data.orderItems || [])} />
             </div>
           </div>
 
@@ -135,15 +117,15 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
             <div className="space-y-2">
               <div className="flex justify-between">
                 <span>Subtotaal</span>
-                <span>{formatToEuro(order.orderTotal - order.deliveryCosts)}</span>
+                <span>{formatToEuro(order.data.orderTotal - order.data.deliveryCosts)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Bezorgkosten</span>
-                <span>{formatToEuro(order.deliveryCosts)}</span>
+                <span>{formatToEuro(order.data.deliveryCosts)}</span>
               </div>
               <div className="flex justify-between font-semibold text-lg border-t pt-2">
                 <span>Totaal</span>
-                <span>{formatToEuro(order.orderTotal)}</span>
+                <span>{formatToEuro(order.data.orderTotal)}</span>
               </div>
             </div>
           </div>
@@ -154,13 +136,13 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
             <div className="space-y-2 text-sm">
               <div>
                 <span className="font-medium">Methode:</span>{' '}
-                {order.deliveryMethod === 'delivery' ? 'Bezorging' : 'Afhalen'}
+                {order.data.deliveryMethod === 'delivery' ? 'Bezorging' : 'Afhalen'}
               </div>
               <div>
-                <span className="font-medium">Adres:</span> {order.deliveryAddress}
+                <span className="font-medium">Adres:</span> {order.data.deliveryAddress}
               </div>
               <div>
-                <span className="font-medium">Verwachte tijd:</span> {order.deliveryDuration}
+                <span className="font-medium">Verwachte tijd:</span> {order.data.deliveryDuration}
               </div>
             </div>
           </div>
@@ -172,8 +154,8 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
               <div>
                 <h3 className="font-semibold text-yellow-900">Betalingsinformatie</h3>
                 <p className="text-sm text-yellow-800 mt-1">
-                  Je betaalt {formatToEuro(order.orderTotal)} bij bezorging of afhaling. Houd het
-                  exacte bedrag klaar.
+                  Je betaalt {formatToEuro(order.data.orderTotal)} bij bezorging of afhaling. Houd
+                  het exacte bedrag klaar.
                 </p>
               </div>
             </div>

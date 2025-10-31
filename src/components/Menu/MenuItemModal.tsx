@@ -1,6 +1,7 @@
 'use client'
 
 import type { MenuItem } from '@/payload-types'
+import type { CalculatedOrderItem, KeuzemenuOption, KeuzemenuSelection } from '@/types'
 import { formatToEuro } from '@/utilities'
 import { useState } from 'react'
 import {
@@ -16,9 +17,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  FormField,
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
   Input,
-  Label,
   PriceDisplay,
   QuantitySelector,
   RadioGroup,
@@ -30,58 +36,84 @@ interface MenuItemModalProps {
   item: MenuItem | null
   isOpen: boolean
   onClose: () => void
-  onAddToCart: (orderItem: OrderItem) => void
-}
-
-export interface KeuzemenuOption {
-  label: string
-  price?: number | null
-  id?: string | null
-}
-
-export interface OrderItem {
-  menuItem: MenuItem
-  quantity: number
-  customWishes: string
-  keuzemenuSelections: {
-    questionId: string
-    question: string
-    answer: string | string[]
-    price?: number | null
-  }[]
+  onAddToCart: (orderItem: CalculatedOrderItem) => void
 }
 
 export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemModalProps) => {
   const [quantity, setQuantity] = useState(1)
   const [customWishes, setCustomWishes] = useState('')
-  const [keuzemenuSelections, setKeuzemenuSelections] = useState<
-    {
-      questionId: string
-      question: string
-      answer: string | string[]
-      price?: number | null
-    }[]
-  >([])
+  const [options, setOptions] = useState<KeuzemenuSelection[]>([])
+  const [validationErrors, setValidationErrors] = useState<Set<string>>(new Set())
+
+  // Use cart hook for price summary - MUST be called before any early returns
+  // const { getPriceSummary } = useCart()
+
+  // TODO:do something like this instead of calculations below
+  // const priceSummary = getPriceSummary({
+  //   menuItem: item,
+  //   quantity,
+  //   customWishes,
+  //   options,
+  // })
+
+  // Calculate values after hooks but before early return
+  const itemTotal = item ? quantity * item.price : 0
+  const optionsTotal = options.reduce(
+    (total, selection) => total + (selection.price || 0) * quantity,
+    0,
+  )
+  const lineTotal = itemTotal + optionsTotal
+
+  const orderItem: CalculatedOrderItem | null = item
+    ? {
+        menuItem: item,
+        quantity,
+        customWishes,
+        options,
+        itemTotal,
+        optionsTotal,
+        lineTotal,
+      }
+    : null
+
+  // Early return after all hooks and calculations
+  if (!item) return null
 
   const handleClose = () => {
     setQuantity(1)
     setCustomWishes('')
-    setKeuzemenuSelections([])
+    setOptions([])
+    setValidationErrors(new Set())
     onClose()
   }
 
   const handleAddToCart = () => {
     if (!item) return
 
-    const orderItem: OrderItem = {
-      menuItem: item,
-      quantity,
-      customWishes,
-      keuzemenuSelections,
+    // Validate required single-choice keuzemenu questions
+    const keuzemenuQuestions = getKeuzemenuQuestions()
+    const requiredQuestions = keuzemenuQuestions.filter((q) => q.questionType === 'radio')
+    const errors = new Set<string>()
+
+    for (const question of requiredQuestions) {
+      const hasSelection = options.some((s) => s.questionId === question.id)
+      if (!hasSelection) {
+        errors.add(question.id)
+      }
     }
 
-    onAddToCart(orderItem)
-    handleClose()
+    if (errors.size > 0) {
+      setValidationErrors(errors)
+      return
+    }
+
+    // Clear any previous errors
+    setValidationErrors(new Set())
+
+    if (orderItem) {
+      onAddToCart(orderItem)
+      handleClose()
+    }
   }
 
   const handleRadioSelection = (
@@ -89,7 +121,7 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
     question: string,
     selectedOption: KeuzemenuOption,
   ) => {
-    setKeuzemenuSelections((prev) => {
+    setOptions((prev) => {
       // Remove any existing selection for this question
       const filtered = prev.filter((selection) => selection.questionId !== questionId)
 
@@ -99,10 +131,17 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
         {
           questionId,
           question,
-          answer: selectedOption.label,
+          option: selectedOption.label,
           price: selectedOption.price,
         },
       ]
+    })
+
+    // Clear validation error for this question
+    setValidationErrors((prev) => {
+      const newErrors = new Set(prev)
+      newErrors.delete(questionId)
+      return newErrors
     })
   }
 
@@ -112,75 +151,30 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
     selectedOption: KeuzemenuOption,
     checked: boolean,
   ) => {
-    setKeuzemenuSelections((prev) => {
-      // Find existing selection for this question
-      const existingSelection = prev.find((selection) => selection.questionId === questionId)
-
-      if (!existingSelection) {
-        // No existing selection, create new one
-        if (checked) {
-          return [
-            ...prev,
-            {
-              questionId,
-              question,
-              answer: [selectedOption.label],
-              price: selectedOption.price,
-            },
-          ]
-        }
-        return prev
-      }
-
-      // Handle existing selection
-      const currentAnswers = Array.isArray(existingSelection.answer)
-        ? existingSelection.answer
-        : [existingSelection.answer]
-
-      let newAnswers: string[]
-      let newPrice: number | null = null
-
+    setOptions((prev) => {
       if (checked) {
-        // Add option if not already present
-        if (!currentAnswers.includes(selectedOption.label)) {
-          newAnswers = [...currentAnswers, selectedOption.label]
-        } else {
-          newAnswers = currentAnswers
-        }
-      } else {
-        // Remove option
-        newAnswers = currentAnswers.filter((answer) => answer !== selectedOption.label)
-      }
-
-      // Calculate total price for this question
-      const questionOptions =
-        getKeuzemenuQuestions().find((q) => q.id === questionId)?.options || []
-      newPrice = newAnswers.reduce((total, answer) => {
-        const option = questionOptions.find((opt) => opt.label === answer)
-        return total + (option?.price || 0)
-      }, 0)
-
-      // Update or remove the selection
-      const filtered = prev.filter((selection) => selection.questionId !== questionId)
-
-      if (newAnswers.length > 0) {
+        // Add the new option as a separate selection
         return [
-          ...filtered,
+          ...prev,
           {
             questionId,
             question,
-            answer: newAnswers,
-            price: newPrice,
+            option: selectedOption.label,
+            price: selectedOption.price,
           },
         ]
+      } else {
+        // Remove only this specific option
+        return prev.filter(
+          (selection) =>
+            !(selection.questionId === questionId && selection.option === selectedOption.label),
+        )
       }
-
-      return filtered
     })
   }
 
   const handleTextInput = (questionId: string, question: string, textValue: string) => {
-    setKeuzemenuSelections((prev) => {
+    setOptions((prev) => {
       // Remove any existing selection for this question
       const filtered = prev.filter((selection) => selection.questionId !== questionId)
 
@@ -191,7 +185,7 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
           {
             questionId,
             question,
-            answer: textValue.trim(),
+            option: textValue.trim(),
             price: null, // Text inputs typically don't have prices
           },
         ]
@@ -234,21 +228,6 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
     return questions
   }
 
-  const calculateTotalPrice = (): number => {
-    if (!item) return 0
-
-    let total = item.price * quantity
-
-    // Add keuzemenu option prices
-    keuzemenuSelections.forEach((selection) => {
-      if (selection.price) {
-        total += selection.price * quantity
-      }
-    })
-
-    return total
-  }
-
   if (!item) return null
 
   const keuzemenuQuestions = getKeuzemenuQuestions()
@@ -266,108 +245,124 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
           <QuantitySelector value={quantity} onChange={setQuantity} min={1} />
 
           {/* Keuzemenu Questions */}
-          {keuzemenuQuestions.map((question) => (
-            <div key={question.id} className="space-y-3">
-              <Label className="text-base font-medium">{question.question}</Label>
+          {keuzemenuQuestions.map((question) => {
+            const hasError = validationErrors.has(question.id)
 
-              {question.questionType === 'text' ? (
-                <div className="space-y-2">
+            if (question.questionType === 'text') {
+              return (
+                <Field key={question.id} data-invalid={hasError}>
+                  <FieldLabel htmlFor={`${question.id}-text`}>{question.question}</FieldLabel>
                   <Input
-                    placeholder={`Voer je antwoord in voor: ${question.question}`}
+                    id={`${question.id}-text`}
+                    placeholder={question.question}
                     value={
-                      (keuzemenuSelections.find((s) => s.questionId === question.id)
-                        ?.answer as string) || ''
+                      (options.find((s) => s.questionId === question.id)?.option as string) || ''
                     }
                     onChange={(e) =>
                       handleTextInput(question.id, question.question, e.target.value)
                     }
                   />
-                </div>
-              ) : question.questionType === 'radio' ? (
-                <RadioGroup
-                  value={(() => {
-                    const selection = keuzemenuSelections.find((s) => s.questionId === question.id)
-                    if (selection && typeof selection.answer === 'string') {
-                      const option = question.options.find((o) => o.label === selection.answer)
-                      return option?.id?.toString() || ''
-                    }
-                    return ''
-                  })()}
-                  onValueChange={(value: string) => {
-                    const selectedOption = question.options.find((o) => o.id?.toString() === value)
-                    if (selectedOption) {
-                      handleRadioSelection(question.id, question.question, selectedOption)
-                    }
-                  }}
-                >
-                  {question.options.map((option) => (
-                    <div key={option.id} className="flex items-center space-x-2">
-                      <RadioGroupItem
-                        value={option.id?.toString() || ''}
-                        id={`${question.id}-${option.id}`}
-                      />
-                      <Label
-                        htmlFor={`${question.id}-${option.id}`}
-                        className="flex-1 cursor-pointer"
-                      >
-                        <div className="flex justify-between items-center">
-                          <span>{option.label}</span>
+                  <FieldError>{hasError && 'Vul een waarde in voor deze vraag'}</FieldError>
+                </Field>
+              )
+            }
+
+            if (question.questionType === 'radio') {
+              return (
+                <FieldSet key={question.id} data-invalid={hasError}>
+                  <FieldLegend>
+                    {question.question}
+                    <span className="text-red-500 ml-1">*</span>
+                  </FieldLegend>
+                  <RadioGroup
+                    value={(() => {
+                      const selection = options.find((s) => s.questionId === question.id)
+                      if (selection && typeof selection.option === 'string') {
+                        const option = question.options.find((o) => o.label === selection.option)
+                        return option?.id?.toString() || ''
+                      }
+                      return ''
+                    })()}
+                    onValueChange={(value: string) => {
+                      const selectedOption = question.options.find(
+                        (o) => o.id?.toString() === value,
+                      )
+                      if (selectedOption) {
+                        handleRadioSelection(question.id, question.question, selectedOption)
+                      }
+                    }}
+                  >
+                    {question.options.map((option) => (
+                      <Field key={option.id} orientation="horizontal">
+                        <RadioGroupItem
+                          value={option.id?.toString() || ''}
+                          id={`${question.id}-${option.id}`}
+                        />
+                        <FieldLabel htmlFor={`${question.id}-${option.id}`} className="font-normal">
+                          {option.label}
                           {option.price && option.price > 0 && (
                             <span className="text-sm text-muted-foreground">
                               {formatToEuro(option.price)}
                             </span>
                           )}
-                        </div>
-                      </Label>
-                    </div>
-                  ))}
-                </RadioGroup>
-              ) : (
-                <div className="space-y-2">
-                  {question.options.map((option) => {
-                    const selection = keuzemenuSelections.find((s) => s.questionId === question.id)
-                    const isChecked =
-                      selection && Array.isArray(selection.answer)
-                        ? selection.answer.includes(option.label)
-                        : false
+                        </FieldLabel>
+                      </Field>
+                    ))}
+                  </RadioGroup>
+                  <FieldError>{hasError && 'Selecteer een optie'}</FieldError>
+                </FieldSet>
+              )
+            }
 
-                    return (
-                      <div key={option.id} className="flex items-center space-x-2">
-                        <Checkbox
-                          id={`${question.id}-${option.id}`}
-                          checked={isChecked}
-                          onCheckedChange={(checked) => {
-                            handleCheckboxSelection(
-                              question.id,
-                              question.question,
-                              option,
-                              checked as boolean,
-                            )
-                          }}
-                        />
-                        <Label
-                          htmlFor={`${question.id}-${option.id}`}
-                          className="flex-1 cursor-pointer"
-                        >
-                          <div className="flex justify-between items-center">
-                            <span>{option.label}</span>
-                            {option.price && option.price > 0 && (
-                              <span className="text-sm text-muted-foreground">
-                                {formatToEuro(option.price)}
-                              </span>
-                            )}
-                          </div>
-                        </Label>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          ))}
+            // Checkbox type
+            return (
+              <FieldGroup key={question.id}>
+                <FieldSet data-invalid={hasError}>
+                  <FieldLegend>{question.question}</FieldLegend>
+                  <FieldGroup className="flex flex-row flex-wrap gap-2 **:data-[slot=checkbox]:rounded-full **:data-[slot=field]:gap-2 **:data-[slot=field]:overflow-hidden **:data-[slot=field]:px-2.5 **:data-[slot=field]:py-2 **:data-[slot=field]:rounded-full *:data-[slot=field-label]:w-fit">
+                    {question.options.map((option) => {
+                      const isChecked = options.some(
+                        (s) => s.questionId === question.id && s.option === option.label,
+                      )
+
+                      return (
+                        <FieldLabel key={option.id} htmlFor={`${question.id}-${option.id}`}>
+                          <Field orientation="horizontal">
+                            <Checkbox
+                              id={`${question.id}-${option.id}`}
+                              checked={isChecked}
+                              onCheckedChange={(checked) => {
+                                handleCheckboxSelection(
+                                  question.id,
+                                  question.question,
+                                  option,
+                                  checked as boolean,
+                                )
+                              }}
+                              className="-ml-6 -translate-x-2 transition-all duration-100 group-has-data-[state=checked]/field-label:ml-0 group-has-data-[state=checked]/field-label:translate-x-0"
+                            />
+                            <FieldTitle>
+                              {option.label}
+                              {/* {option.price && option.price > 0 && (
+                                <span className="ml-2 text-sm text-muted-foreground">
+                                  {formatToEuro(option.price)}
+                                </span>
+                              )} */}
+                            </FieldTitle>
+                          </Field>
+                        </FieldLabel>
+                      )
+                    })}
+                  </FieldGroup>
+                  <FieldError>{hasError && 'Selecteer een optie'}</FieldError>
+                </FieldSet>
+              </FieldGroup>
+            )
+          })}
 
           {/* Custom Wishes */}
-          <FormField label="Speciale wensen (optioneel)" htmlFor="customWishes">
+          <Field>
+            <FieldLabel htmlFor="customWishes">Speciale wensen (optioneel)</FieldLabel>
             <Textarea
               id="customWishes"
               placeholder="Bijvoorbeeld: zonder ui, extra pittig, etc."
@@ -375,60 +370,35 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
               onChange={(e) => setCustomWishes(e.target.value)}
               rows={3}
             />
-          </FormField>
+          </Field>
 
           {/* Price Summary */}
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Samenvatting</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent>
               <div className="flex justify-between">
                 <span>
-                  {item.title} × {quantity}
+                  {orderItem!.quantity}× {orderItem!.menuItem.title}
                 </span>
-                <PriceDisplay price={item.price * quantity} />
+                <PriceDisplay price={orderItem!.itemTotal} />
               </div>
-              {Object.entries(keuzemenuSelections).map(([questionId, selectedOption]) => {
-                if (Array.isArray(selectedOption)) {
-                  // Multiple selections (checkbox)
-                  return selectedOption.map((option) => (
-                    <div
-                      key={`${questionId}-${option.id}`}
-                      className="flex justify-between text-sm text-muted-foreground"
-                    >
-                      <span>
-                        {option.label} × {quantity}
-                      </span>
-                      <PriceDisplay
-                        price={(option.price || 0) * quantity}
-                        size="sm"
-                        variant="muted"
-                      />
-                    </div>
-                  ))
-                } else {
-                  // Single selection (radio)
-                  return (
-                    <div
-                      key={questionId}
-                      className="flex justify-between text-sm text-muted-foreground"
-                    >
-                      <span>
-                        {selectedOption.answer} × {quantity}
-                      </span>
-                      <PriceDisplay
-                        price={(selectedOption.price || 0) * quantity}
-                        size="sm"
-                        variant="muted"
-                      />
-                    </div>
-                  )
-                }
-              })}
-              <div className="border-t pt-2 flex justify-between font-semibold text-lg">
+              {orderItem!.options.map((option, index) => (
+                <div key={index} className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    {orderItem!.quantity}× {option.option}
+                  </span>
+                  <PriceDisplay
+                    price={option.price ? option.price * orderItem!.quantity : 0}
+                    variant="muted"
+                    size="sm"
+                  />
+                </div>
+              ))}
+              <div className="border-t pt-2 mt-2 flex justify-between font-semibold text-lg">
                 <span>Totaal</span>
-                <PriceDisplay price={calculateTotalPrice()} size="lg" />
+                <PriceDisplay price={orderItem!.lineTotal} size="lg" />
               </div>
             </CardContent>
           </Card>

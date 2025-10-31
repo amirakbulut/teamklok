@@ -1,57 +1,66 @@
-import type { MenuItem, Order } from '@/payload-types'
+import type { Order } from '@/payload-types'
+import type { ItemSummary, PayloadOrderItem } from '@/types'
 
-export interface SummarizedOrderItem {
-  menuItem: MenuItem | number
-  quantity: number
-  answers: { question: string; answer: string }[] | null
-  price: number
+const sumTotalPrice = (item: PayloadOrderItem, quantity: number) => {
+  let total = 0
+
+  if (typeof item.menuItem === 'number') return total
+
+  // count item price and keuzemenu selections price
+  total += item.menuItem.price || 0
+
+  if (item.options && item.options.length > 0) {
+    total += item.options.reduce((total, selection) => total + (selection.price || 0), 0)
+  }
+
+  return total * quantity
 }
-
 /**
- * Summarizes order items by grouping identical items (same menuItem + answers) together
+ * Summarizes order items by grouping identical items (same menuItem + options) together
  * and calculating total quantities and prices.
  *
  * @param order - The order to summarize
  * @returns Array of summarized order items
  */
-export function summarizeOrderItems(order: Order): SummarizedOrderItem[] {
-  if (!order.orderItems || !Array.isArray(order.orderItems)) return []
+export function summarizeOrderItems(orderItems: Order['orderItems']): ItemSummary[] {
+  if (!orderItems || !Array.isArray(orderItems)) return []
 
-  const summary = new Map<
-    string,
-    {
-      menuItem: MenuItem | number
-      quantity: number
-      answers: { question: string; answer: string }[] | null
-      price: number
-    }
-  >()
+  const summary = new Map<string, ItemSummary>()
+  orderItems.forEach((item) => {
+    if (typeof item.menuItem === 'number') return
 
-  order.orderItems.forEach((item) => {
-    // Get the menuItem ID (handle both populated and non-populated cases)
-    const menuItemId = typeof item.menuItem === 'object' ? item.menuItem.id : item.menuItem
-
-    // Create a unique key based on menuItem and all answers (including custom wishes)
-    const answersKey =
-      item.answers && item.answers.length > 0
-        ? item.answers
-            .map((a) => `${a.question}:${a.answer}`)
+    // Create a unique key based on menuItem and all options (todo: include custom wishes)
+    const optionsKey =
+      item.options && item.options?.length > 0
+        ? item.options
+            .map((a) => `${a.question}: ${a.option}`)
             .sort()
             .join('|')
         : ''
 
-    // Create unique key based on menuItem ID + answers
-    const key = `${menuItemId}_${answersKey}`
+    // Create unique key based on menuItem ID + options
+    const key = `${item.menuItem.id}_${optionsKey}`
+
+    const singlePrice = sumTotalPrice(item, getItemQuantity(item))
 
     if (summary.has(key)) {
       const existing = summary.get(key)!
       existing.quantity += getItemQuantity(item)
+      // todo: do I need to update the total price?
     } else {
+      // Convert options to options format
+      const options: ItemSummary['options'] =
+        item.options?.map((option) => ({
+          option: option.option,
+          price: option.price || null,
+        })) || []
+
       summary.set(key, {
-        menuItem: item.menuItem,
+        label: item.menuItem.title,
         quantity: getItemQuantity(item),
-        answers: item.answers || [],
-        price: getMenuItemPrice(item.menuItem),
+        singlePrice,
+        options,
+        customWish: item.customWish || null,
       })
     }
   })
@@ -65,14 +74,4 @@ export function summarizeOrderItems(order: Order): SummarizedOrderItem[] {
 function getItemQuantity(item: any): number {
   const quantity = item.quantity || 1
   return typeof quantity === 'number' ? quantity : 1
-}
-
-/**
- * Gets the price of a menu item, handling both populated and non-populated cases
- */
-function getMenuItemPrice(menuItem: MenuItem | number): number {
-  if (typeof menuItem === 'object' && menuItem.price) {
-    return menuItem.price
-  }
-  return 0
 }

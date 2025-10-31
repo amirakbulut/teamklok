@@ -1,7 +1,8 @@
 'use client'
 
-import { useCartStorage } from '@/hooks/useCartStorage'
+import { useCart } from '@/hooks'
 import type { MenuCategory, MenuItem } from '@/payload-types'
+import type { CalculatedOrderItem } from '@/types'
 import { formatToEuro } from '@/utilities'
 import { ShoppingCart } from 'lucide-react'
 import { useState } from 'react'
@@ -9,7 +10,7 @@ import { MenuSearch } from '../MenuSearch'
 import { Button } from '../ui/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '../ui/card'
 import { CartDrawer } from './CartDrawer'
-import { MenuItemModal, OrderItem } from './MenuItemModal'
+import { MenuItemModal } from './MenuItemModal'
 import { RestaurantMenuClient } from './RestaurantMenuClient'
 
 interface RestaurantMenuWrapperProps {
@@ -21,7 +22,7 @@ export const RestaurantMenuWrapper = ({ categories }: RestaurantMenuWrapperProps
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isCartOpen, setIsCartOpen] = useState(false)
 
-  const { cartItems, isLoaded, addToCart, updateQuantity, removeItem, clearCart } = useCartStorage()
+  const { cartItems, isLoaded, addToCart, updateQuantity, removeItem, clearCart } = useCart()
 
   const handleCardClick = (item: MenuItem) => {
     setSelectedItem(item)
@@ -33,7 +34,7 @@ export const RestaurantMenuWrapper = ({ categories }: RestaurantMenuWrapperProps
     setSelectedItem(null)
   }
 
-  const handleAddToCart = (orderItem: OrderItem) => {
+  const handleAddToCart = (orderItem: CalculatedOrderItem) => {
     addToCart(orderItem)
     setIsCartOpen(true) // Open cart drawer when item is added
   }

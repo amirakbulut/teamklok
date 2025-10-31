@@ -1,5 +1,5 @@
 // Hooks barrel export
-export { useCartStorage } from './useCartStorage'
+export { useCart } from './useCart'
 export { useDeliveryArea } from './useDeliveryArea'
 export { useMenuSearch } from './useMenuSearch'
 export { useOrderForm } from './useOrderForm'

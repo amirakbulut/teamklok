@@ -24,7 +24,7 @@ export const MenuItems: CollectionConfig = {
   fields: [
     {
       type: 'checkbox',
-      name: 'Op voorraad',
+      name: 'visible',
       defaultValue: true,
     },
     {

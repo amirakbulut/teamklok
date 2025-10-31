@@ -1,5 +1,6 @@
 'use client'
 
+import { OrderSummaryList } from '@/components/Menu/OrderSummaryList'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -53,7 +54,7 @@ export function NewOrderDialog({ order, isOpen, onClose, onAccept }: NewOrderDia
     }, 0)
   }
 
-  const summarizedItems = summarizeOrderItems(order)
+  const summarizedItems = summarizeOrderItems(order.orderItems || [])
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -94,28 +95,10 @@ export function NewOrderDialog({ order, isOpen, onClose, onAccept }: NewOrderDia
             </div>
           )}
 
-          {/* Order Items */}
+          {/* test cartlist component */}
           <div className="bg-muted/50 rounded-lg p-4 text-lg">
             <h3 className="font-semibold mb-3">Bestelde Items ({getTotalItems()})</h3>
-            <div className="space-y-2">
-              {summarizedItems.map((item: any, index: number) => (
-                <div key={index} className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="font-medium flex items-center gap-2">
-                      {item.quantity} x {getMenuItemName(item.menuItem)}
-                    </div>
-                    {item.answers && item.answers.length > 0 && (
-                      <div className="text-muted-foreground mt-1">
-                        {item.answers.map((answer: any, answerIndex: number) => (
-                          <div key={answerIndex}>• {answer.answer}</div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="font-medium">{formatToEuro(item.price * item.quantity)}</div>
-                </div>
-              ))}
-            </div>
+            <OrderSummaryList items={summarizedItems} />
           </div>
 
           {/* Payment Info */}
