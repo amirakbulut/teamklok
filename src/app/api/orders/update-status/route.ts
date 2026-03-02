@@ -1,47 +1,43 @@
 import { Order } from '@/payload-types'
+import { createErrorResponse, createSuccessResponse, findOrderByOrderId, validateRequestBody } from '@/utilities/api-helpers'
 import config from '@payload-config'
 import { NextRequest, NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 
+// Constants
+const VALID_ORDER_STATUSES: Order['orderStatus'][] = ['open', 'kitchen', 'completed', 'cancelled']
+
 export async function PATCH(request: NextRequest) {
   try {
-    const payload = await getPayload({ config })
-    const { orderId, orderStatus } = await request.json()
+    const body = await request.json()
+    const validation = validateRequestBody(body, ['orderId', 'orderStatus'])
 
-    if (!orderId || !orderStatus) {
-      return NextResponse.json({ error: 'Missing orderId or orderStatus' }, { status: 400 })
+    if (!validation.isValid) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
-    // Find the order by orderId
-    const orders = await payload.find({
-      collection: 'orders',
-      where: {
-        orderId: {
-          equals: orderId,
-        },
-      },
-    })
+    const { orderId, orderStatus } = body
 
-    if (orders.docs.length === 0) {
+    // Find the order by orderId
+    const order = await findOrderByOrderId(orderId)
+
+    if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 })
     }
 
-    const order = orders.docs[0]
-
     // Validate order status
     // todo: use Zod for runtime validation
-    const validStatuses: Order['orderStatus'][] = ['open', 'kitchen', 'completed', 'cancelled']
-
-    if (!validStatuses.includes(orderStatus)) {
+    if (!VALID_ORDER_STATUSES.includes(orderStatus)) {
       return NextResponse.json(
         {
-          error: `Invalid order status. Must be one of: ${validStatuses.join(', ')}`,
+          error: `Invalid order status. Must be one of: ${VALID_ORDER_STATUSES.join(', ')}`,
         },
         { status: 400 },
       )
     }
 
     // Update the order status
+    const payload = await getPayload({ config })
     const updatedOrder = await payload.update({
       collection: 'orders',
       id: order.id,
@@ -50,18 +46,12 @@ export async function PATCH(request: NextRequest) {
       },
     })
 
-    return NextResponse.json({
+    return createSuccessResponse({
       success: true,
       order: updatedOrder,
     })
   } catch (error) {
     console.error('API: Error updating order status:', error)
-    return NextResponse.json(
-      {
-        error: 'Internal server error',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 },
-    )
+    return createErrorResponse(error, 'Internal server error', 500)
   }
 }

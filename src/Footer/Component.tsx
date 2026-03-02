@@ -4,7 +4,6 @@ import Link from 'next/link'
 import type { Footer } from '@/payload-types'
 
 import { CMSLink } from '@/components/Link'
-import { Logo } from '@/components/Logo/Logo'
 import { ThemeSelector } from '@/providers/Theme/ThemeSelector'
 
 export async function Footer() {
@@ -13,19 +12,48 @@ export async function Footer() {
   const navItems = footerData?.navItems || []
 
   return (
-    <footer className="mt-auto border-t border-border bg-black dark:bg-card text-white">
-      <div className="container py-8 gap-8 flex flex-col md:flex-row md:justify-between">
-        <Link className="flex items-center" href="/">
-          <Logo />
-        </Link>
+    <footer className="mt-auto border-t border-border">
+      <div className="container py-6 sm:py-8">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-4 text-[13px] md:text-[14px] text-muted-foreground">
+            <span>&copy; {new Date().getFullYear()} La Pizza Zevenaar</span>
+            <span className="hidden sm:inline text-border">·</span>
+            <address className="hidden sm:inline not-italic">
+              Markt 7, 6901 AB Zevenaar
+            </address>
+            <span className="hidden sm:inline text-border">·</span>
+            <a
+              href="tel:0316123456"
+              className="hidden sm:inline hover:text-foreground transition-colors"
+            >
+              0316 – 123 456
+            </a>
+          </div>
 
-        <div className="flex flex-col-reverse items-start md:flex-row gap-4 md:items-center">
+          <div className="flex items-center gap-4">
+            <nav className="flex items-center gap-4 text-[13px] md:text-[14px]">
+              <Link
+                href="/"
+                className="text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Home
+              </Link>
+              <Link
+                href="/menu"
+                className="text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Menu
+        </Link>
+              {navItems.map(({ link }, i) => (
+                <CMSLink
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  key={i}
+                  {...link}
+                />
+              ))}
+            </nav>
           <ThemeSelector />
-          <nav className="flex flex-col md:flex-row gap-4">
-            {navItems.map(({ link }, i) => {
-              return <CMSLink className="text-white" key={i} {...link} />
-            })}
-          </nav>
+          </div>
         </div>
       </div>
     </footer>

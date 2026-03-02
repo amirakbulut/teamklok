@@ -2,39 +2,68 @@
 
 import type { Order } from '@/payload-types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
+
+// Constants
+const REFETCH_INTERVAL_MS = 15000 // 15 seconds
+const QUERY_KEY_PREFIX = 'orders' as const
 
 interface UseOrdersParams {
   date: Date
   enabled?: boolean
+  live?: boolean
 }
 
-export function useOrders({ date, enabled = true }: UseOrdersParams) {
-  const queryClient = useQueryClient()
+/**
+ * Formats a Date object to YYYY-MM-DD string format.
+ * Uses local date formatting to avoid timezone issues.
+ */
+function formatDateString(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
-  const query = useQuery({
-    queryKey: ['orders', date.toISOString().split('T')[0]], // Use date string as key
-    queryFn: async (): Promise<Order[]> => {
-      // Use local date formatting to avoid timezone issues
-      const year = date.getFullYear()
-      const month = String(date.getMonth() + 1).padStart(2, '0')
-      const day = String(date.getDate()).padStart(2, '0')
-      const dateString = `${year}-${month}-${day}`
+/**
+ * Checks if a date is today (same date, ignoring time).
+ */
+export function isDateToday(date: Date): boolean {
+  return date.toDateString() === new Date().toDateString()
+}
 
-      // todo: dynamic URLs from const
-      const response = await fetch(`/api/orders?date=${dateString}`)
-      if (!response.ok) {
-        throw new Error(`Failed to fetch orders for date: ${dateString}`)
-      }
+/**
+ * Fetches orders for a specific date from the API.
+ */
+async function fetchOrdersForDate(date: Date): Promise<Order[]> {
+  const dateString = formatDateString(date)
+  const response = await fetch(`/api/orders?date=${dateString}`)
 
-      const data = await response.json()
-      return data.orders || []
-    },
-    enabled,
-    refetchInterval: 15000, // Refetch every 15 seconds
-    refetchIntervalInBackground: true, // Continue refetching when tab is not active
-    staleTime: 0, // Always consider data stale to ensure fresh data
-  })
+  if (!response.ok) {
+    throw new Error(`Failed to fetch orders for date: ${dateString}`)
+  }
+
+  const data = await response.json()
+  return data.orders || []
+}
+
+/**
+ * Creates the query function for fetching orders.
+ */
+function createOrdersQueryFn(date: Date) {
+  return (): Promise<Order[]> => fetchOrdersForDate(date)
+}
+
+/**
+ * Creates mutation functions for order operations.
+ * These functions invalidate the orders cache after mutations.
+ */
+function useOrderMutations(queryClient: ReturnType<typeof useQueryClient>) {
+  const invalidateOrders = useCallback(() => {
+    queryClient.invalidateQueries({
+      queryKey: [QUERY_KEY_PREFIX],
+    })
+  }, [queryClient])
 
   const acceptOrder = useCallback(
     async (orderId: string, deliveryDuration: number) => {
@@ -45,8 +74,8 @@ export function useOrders({ date, enabled = true }: UseOrdersParams) {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            orderId: orderId,
-            deliveryDuration: deliveryDuration,
+            orderId,
+            deliveryDuration,
           }),
         })
 
@@ -54,18 +83,14 @@ export function useOrders({ date, enabled = true }: UseOrdersParams) {
           throw new Error('Failed to accept order')
         }
 
-        // Invalidate all order queries to refresh data
-        queryClient.invalidateQueries({
-          queryKey: ['orders'],
-        })
-
+        invalidateOrders()
         return true
       } catch (error) {
         console.error('Failed to accept order:', error)
         throw error
       }
     },
-    [queryClient],
+    [invalidateOrders],
   )
 
   const updateOrderStatus = useCallback(
@@ -77,7 +102,7 @@ export function useOrders({ date, enabled = true }: UseOrdersParams) {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            orderId: orderId,
+            orderId,
             orderStatus: newStatus,
           }),
         })
@@ -88,23 +113,67 @@ export function useOrders({ date, enabled = true }: UseOrdersParams) {
           throw new Error(`Failed to update order status: ${responseData.error || 'Unknown error'}`)
         }
 
-        // Invalidate all order queries to refresh data
-        queryClient.invalidateQueries({
-          queryKey: ['orders'],
-        })
-
+        invalidateOrders()
         return true
       } catch (error) {
         console.error('Failed to update order status:', error)
         throw error
       }
     },
-    [queryClient],
+    [invalidateOrders],
   )
+
+  return { acceptOrder, updateOrderStatus }
+}
+
+/**
+ * Single source of truth for today's orders.
+ * This hook is used by GlobalOrderMonitor and KanBan (when viewing today)
+ * to ensure no duplicate fetching and shared state.
+ */
+export function useTodayOrders() {
+  const queryClient = useQueryClient()
+  const today = useMemo(() => new Date(), [])
+  const dateString = useMemo(() => formatDateString(today), [today])
+  const mutations = useOrderMutations(queryClient)
+
+  const query = useQuery({
+    queryKey: [QUERY_KEY_PREFIX, dateString],
+    queryFn: createOrdersQueryFn(today),
+    enabled: true,
+    refetchInterval: REFETCH_INTERVAL_MS,
+    refetchIntervalInBackground: true,
+    staleTime: 0,
+  })
 
   return {
     ...query,
-    acceptOrder,
-    updateOrderStatus,
+    ...mutations,
+  }
+}
+
+/**
+ * Hook to fetch orders for a specific date.
+ * For today's date, prefer using useTodayOrders() to share cache with GlobalOrderMonitor.
+ */
+export function useOrders({ date, enabled = true, live }: UseOrdersParams) {
+  const queryClient = useQueryClient()
+  const dateString = useMemo(() => formatDateString(date), [date])
+  const isToday = useMemo(() => isDateToday(date), [date])
+  const shouldLive = live ?? isToday
+  const mutations = useOrderMutations(queryClient)
+
+  const query = useQuery({
+    queryKey: [QUERY_KEY_PREFIX, dateString],
+    queryFn: createOrdersQueryFn(date),
+    enabled,
+    refetchInterval: shouldLive ? REFETCH_INTERVAL_MS : false,
+    refetchIntervalInBackground: shouldLive,
+    staleTime: 0,
+  })
+
+  return {
+    ...query,
+    ...mutations,
   }
 }

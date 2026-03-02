@@ -89,6 +89,10 @@ export interface PayloadOrderItem {
       }[]
     | null
   customWish?: string | null
+  /** Per-unit price for this item (including options). May be absent on old orders. */
+  price?: number | null
+  /** Quantity of this item. Defaults to 1 if absent. */
+  quantity?: number | null
   id?: string | null
 }
 
@@ -162,6 +166,8 @@ export interface SecureCreateOrderData {
   customerInfo: CustomerInfo // Customer details
   deliveryMethod: Order['deliveryMethod']
   paymentMethod: Order['paymentMethod']
+  tipAmount?: number
+  cashChangeInfo?: string
 }
 
 /**

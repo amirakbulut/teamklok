@@ -33,12 +33,16 @@ const getPagesSitemap = unstable_cache(
 
     const defaultSitemap = [
       {
-        loc: `${SITE_URL}/search`,
+        loc: `${SITE_URL}/`,
         lastmod: dateFallback,
+        changefreq: 'daily' as const,
+        priority: 1.0,
       },
       {
-        loc: `${SITE_URL}/posts`,
+        loc: `${SITE_URL}/menu`,
         lastmod: dateFallback,
+        changefreq: 'daily' as const,
+        priority: 0.9,
       },
     ]
 

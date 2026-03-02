@@ -21,12 +21,16 @@ export function useOrderForm() {
     customerInfo: CustomerInfo,
     deliveryMethod: Order['deliveryMethod'],
     paymentMethod: Order['paymentMethod'],
+    tipAmount: number = 0,
+    cashChangeInfo: string = '',
   ) => {
     const orderData: CreateOrderData = {
       cartItems,
       customerInfo,
       deliveryMethod,
       paymentMethod,
+      tipAmount,
+      cashChangeInfo,
     }
 
     return createOrderMutation.mutateAsync(orderData)

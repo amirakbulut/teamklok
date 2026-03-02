@@ -1,31 +1,67 @@
 import type { Order } from '@/payload-types'
 import type { ItemSummary, PayloadOrderItem } from '@/types'
 
-const sumTotalPrice = (item: PayloadOrderItem, quantity: number) => {
-  let total = 0
+type SummarizableOrderItem = PayloadOrderItem & {
+  customWishes?: string | null
+}
 
-  if (typeof item.menuItem === 'number') return total
+/**
+ * Gets the per-unit price for a single order item.
+ * The stored `price` field is the per-unit price (base + options for one unit).
+ */
+function getItemPrice(item: PayloadOrderItem): number {
+  // If price field exists (per-unit price stored on the order item), use it
+  if ('price' in item && typeof item.price === 'number') {
+    return item.price
+  }
 
-  // count item price and keuzemenu selections price
-  total += item.menuItem.price || 0
+  // Fallback: calculate from menuItem and options (for backwards compatibility)
+  if (typeof item.menuItem === 'number') return 0
+
+  let total = item.menuItem.price || 0
 
   if (item.options && item.options.length > 0) {
     total += item.options.reduce((total, selection) => total + (selection.price || 0), 0)
   }
 
-  return total * quantity
+  return total
 }
+
+/**
+ * Gets the quantity of an order item.
+ * Each item in the array represents one unit, so quantity defaults to 1.
+ */
+function getItemQuantity(item: PayloadOrderItem): number {
+  // If quantity field exists, use it
+  if ('quantity' in item && typeof item.quantity === 'number') {
+    return item.quantity
+  }
+
+  // Default: each item in the array represents 1 unit
+  return 1
+}
+
+/**
+ * Supports both stored orders (`customWish`) and cart items (`customWishes`).
+ */
+function getCustomWish(item: SummarizableOrderItem): string {
+  const singleWish = typeof item.customWish === 'string' ? item.customWish : ''
+  const pluralWish = typeof item.customWishes === 'string' ? item.customWishes : ''
+  return (singleWish || pluralWish).trim()
+}
+
 /**
  * Summarizes order items by grouping identical items (same menuItem + options) together
  * and calculating total quantities and prices.
  *
- * @param order - The order to summarize
+ * @param orderItems - The order items to summarize
  * @returns Array of summarized order items
  */
-export function summarizeOrderItems(orderItems: Order['orderItems']): ItemSummary[] {
+export function summarizeOrderItems(orderItems: Order['orderItems'] | SummarizableOrderItem[]): ItemSummary[] {
   if (!orderItems || !Array.isArray(orderItems)) return []
 
   const summary = new Map<string, ItemSummary>()
+
   orderItems.forEach((item) => {
     if (typeof item.menuItem === 'number') return
 
@@ -38,15 +74,17 @@ export function summarizeOrderItems(orderItems: Order['orderItems']): ItemSummar
             .join('|')
         : ''
 
-    // Create unique key based on menuItem ID + options
-    const key = `${item.menuItem.id}_${optionsKey}`
+    // Create unique key based on menuItem ID + options + customWish
+    const customWishKey = getCustomWish(item)
+    const key = `${item.menuItem.id}_${optionsKey}_${customWishKey}`
 
-    const singlePrice = sumTotalPrice(item, getItemQuantity(item))
+    const quantity = getItemQuantity(item)
+    const singlePrice = getItemPrice(item) // Price for ONE unit
 
     if (summary.has(key)) {
       const existing = summary.get(key)!
-      existing.quantity += getItemQuantity(item)
-      // todo: do I need to update the total price?
+      existing.quantity += quantity
+      // Note: singlePrice remains the same (price per unit)
     } else {
       // Convert options to options format
       const options: ItemSummary['options'] =
@@ -57,21 +95,13 @@ export function summarizeOrderItems(orderItems: Order['orderItems']): ItemSummar
 
       summary.set(key, {
         label: item.menuItem.title,
-        quantity: getItemQuantity(item),
-        singlePrice,
+        quantity,
+        singlePrice, // Price for one unit
         options,
-        customWish: item.customWish || null,
+        customWish: customWishKey || null,
       })
     }
   })
 
   return Array.from(summary.values())
-}
-
-/**
- * Gets the quantity of an order item, handling both explicit quantity and default of 1
- */
-function getItemQuantity(item: any): number {
-  const quantity = item.quantity || 1
-  return typeof quantity === 'number' ? quantity : 1
 }

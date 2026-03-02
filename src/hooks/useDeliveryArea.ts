@@ -1,14 +1,7 @@
 import { DeliveryAreaResponse } from '@/app/api/delivery-area/route'
+import { APIResponse } from '@/types'
 import { useQuery, UseQueryResult } from '@tanstack/react-query'
 import { useMemo } from 'react'
-
-/**
- * Formats delivery duration as a range (e.g., "30-45 min")
- */
-function formatDeliveryDuration(totalDuration: number | null): string {
-  if (totalDuration === null) return ''
-  return `${totalDuration}-${totalDuration + 15} min`
-}
 
 /**
  * Extracts numeric postal code from input
@@ -40,17 +33,21 @@ async function fetchDeliveryArea(postalCode: string): Promise<DeliveryAreaRespon
     throw new Error(error.error)
   }
 
-  const data: DeliveryAreaResponse | { error: string } = await response.json()
+  const payload: APIResponse<DeliveryAreaResponse> | { error: string } = await response.json()
 
-  if ('error' in data) {
-    throw new Error(data.error)
+  if ('error' in payload) {
+    throw new Error(payload.error)
+  }
+
+  if (!payload.success) {
+    throw new Error(payload.error || 'Bezorginformatie kon niet worden opgehaald.')
   }
 
   return {
-    minOrder: data.minOrder,
-    deliveryCosts: data.deliveryCosts,
-    freeDeliveryFrom: data.freeDeliveryFrom,
-    deliveryTime: data.deliveryTime,
+    minOrder: payload.data.minOrder,
+    deliveryCosts: payload.data.deliveryCosts,
+    freeDeliveryFrom: payload.data.freeDeliveryFrom,
+    deliveryTime: payload.data.deliveryTime,
   }
 }
 

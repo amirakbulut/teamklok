@@ -45,7 +45,7 @@ const TabsList = React.forwardRef<
       ref={listRef}
       data-slot="tabs-list"
       className={cn(
-        'inline-flex lg:flex text-muted-foreground h-16 w-fit items-center justify-center rounded-lg overflow-x-auto scrollbar-hide',
+        'inline-flex lg:flex text-muted-foreground h-16 w-fit items-center justify-center overflow-x-auto scrollbar-hide',
         className,
       )}
       {...props}

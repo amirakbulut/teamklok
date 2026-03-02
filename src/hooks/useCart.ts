@@ -137,6 +137,12 @@ export const useCart = () => {
     setCartItems((prev) => prev.filter((_, i) => i !== index))
   }
 
+  const updateCustomWishes = (index: number, customWishes: string) => {
+    setCartItems((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, customWishes } : item)),
+    )
+  }
+
   const clearCart = () => {
     setCartItems([])
   }
@@ -203,6 +209,7 @@ export const useCart = () => {
     addToCart,
     updateQuantity,
     removeItem,
+    updateCustomWishes,
     clearCart,
     updateCustomerInfo,
     clearCustomerInfo,

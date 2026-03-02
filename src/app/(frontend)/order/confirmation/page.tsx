@@ -4,11 +4,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { summarizeOrderItems } from '@/utilities'
 import { formatToEuro } from '@/utilities/formatToEuro'
 import { CheckCircle, Clock } from 'lucide-react'
+import { redirect } from 'next/navigation'
 
 interface OrderConfirmationPageProps {
-  searchParams: {
+  searchParams: Promise<{
     orderId?: string
-  }
+  }>
 }
 
 export default async function OrderConfirmationPage({ searchParams }: OrderConfirmationPageProps) {
@@ -51,6 +52,10 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
     )
   }
 
+  if (order.data.orderStatus === 'cancelled') {
+    redirect(`/order/cancelled?orderId=${encodeURIComponent(orderId)}`)
+  }
+
   return (
     <div className="container max-w-2xl mx-auto py-8">
       <Card>
@@ -58,15 +63,22 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
           <div className="mx-auto mb-4">
             <CheckCircle className="h-16 w-16 text-green-600" />
           </div>
-          <CardTitle className="text-3xl text-green-600">Bestelling bevestigd!</CardTitle>
-          <p className="text-muted-foreground">
+          <p className="text-primary text-[13px] sm:text-[14px] font-medium tracking-wide uppercase">
+            Order status
+          </p>
+          <CardTitle className="text-[26px] sm:text-[34px] md:text-[44px] font-bold tracking-tight leading-[1.08] text-green-600">
+            Bestelling bevestigd!
+          </CardTitle>
+          <p className="text-[15px] sm:text-[16px] md:text-[18px] text-foreground/70 leading-relaxed">
             Je bestelling is opgenomen. Betaal bij bezorging of afhaling.
           </p>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Order Details */}
           <div className="space-y-4">
-            <h2 className="text-xl font-semibold">Bestelgegevens</h2>
+            <h2 className="text-[20px] sm:text-[24px] md:text-[30px] font-bold tracking-tight leading-[1.1]">
+              Bestelgegevens
+            </h2>
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="font-medium">Bestelnummer:</span>
@@ -105,7 +117,9 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
 
           {/* Order Items */}
           <div className="space-y-4">
-            <h2 className="text-xl font-semibold">Bestelde items</h2>
+            <h2 className="text-[20px] sm:text-[24px] md:text-[30px] font-bold tracking-tight leading-[1.1]">
+              Bestelde items
+            </h2>
             <div className="space-y-2">
               <OrderSummaryList items={summarizeOrderItems(order.data.orderItems || [])} />
             </div>
@@ -113,7 +127,9 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
 
           {/* Order Summary */}
           <div className="space-y-4">
-            <h2 className="text-xl font-semibold">Samenvatting</h2>
+            <h2 className="text-[20px] sm:text-[24px] md:text-[30px] font-bold tracking-tight leading-[1.1]">
+              Samenvatting
+            </h2>
             <div className="space-y-2">
               <div className="flex justify-between">
                 <span>Subtotaal</span>
@@ -132,7 +148,9 @@ export default async function OrderConfirmationPage({ searchParams }: OrderConfi
 
           {/* Delivery Info */}
           <div className="space-y-4">
-            <h2 className="text-xl font-semibold">Bezorging</h2>
+            <h2 className="text-[20px] sm:text-[24px] md:text-[30px] font-bold tracking-tight leading-[1.1]">
+              Bezorging
+            </h2>
             <div className="space-y-2 text-sm">
               <div>
                 <span className="font-medium">Methode:</span>{' '}

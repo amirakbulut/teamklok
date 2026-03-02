@@ -1,6 +1,7 @@
 'use client'
 
 import { format } from 'date-fns'
+import { nl } from 'date-fns/locale'
 import { Calendar as CalendarIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -16,12 +17,12 @@ export function DatePicker({ date, setDate }: { date: Date; setDate: (date: Date
           <Button
             variant="outline"
             className={cn(
-              'w-full sm:w-[280px] justify-start text-left font-normal hover:cursor-pointer',
+              'w-full sm:w-[240px] justify-start text-left font-normal hover:cursor-pointer',
               !date && 'text-muted-foreground',
             )}
           >
             <CalendarIcon className="mr-2 h-4 w-4" />
-            {date ? format(date, 'PPP') : <span>Pick a date</span>}
+            {date ? format(date, 'd MMMM yyyy', { locale: nl }) : <span>Kies een datum</span>}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="start">

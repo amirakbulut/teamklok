@@ -1,3 +1,4 @@
+import { DEFAULT_DELIVERY_COSTS } from '@/global-const'
 import type { OrderItem } from '@/types'
 
 /**
@@ -7,16 +8,14 @@ export const calculateItemPrice = (item: OrderItem): number => {
   let total = item.menuItem.price * item.quantity
 
   // Add keuzemenu option prices
-  Array.isArray(item.options) &&
-    item.options.length > 0 &&
+  if (Array.isArray(item.options) && item.options.length > 0) {
     item.options.forEach((selection) => {
       if (selection.price) {
-        total +=
-          selection.price *
-          (Array.isArray(selection.option) ? selection.option.length : 1) *
-          item.quantity
+        const optionCount = Array.isArray(selection.option) ? selection.option.length : 1
+        total += selection.price * optionCount * item.quantity
       }
     })
+  }
 
   return total
 }
@@ -39,7 +38,7 @@ export const calculateSubtotal = (cartItems: OrderItem[]): number => {
  * Calculate delivery costs based on delivery method
  */
 export const calculateDeliveryCosts = (deliveryMethod: 'delivery' | 'pickup'): number => {
-  return deliveryMethod === 'delivery' ? 2.5 : 0
+  return deliveryMethod === 'delivery' ? DEFAULT_DELIVERY_COSTS : 0
 }
 
 /**

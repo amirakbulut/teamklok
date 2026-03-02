@@ -20,6 +20,8 @@ export interface CreateOrderData {
   customerInfo: CustomerInfo
   deliveryMethod: Order['deliveryMethod']
   paymentMethod: Order['paymentMethod']
+  tipAmount?: number
+  cashChangeInfo?: string
 }
 
 const ORDER_ID_PREFIX = 'ORD-'
@@ -228,7 +230,8 @@ export async function createOrder(
       deliveryCosts = areaInfo.data.deliveryCosts ?? DEFAULT_DELIVERY_COSTS
     }
 
-    const orderTotal = subtotal + deliveryCosts
+    const tipAmount = Math.max(0, Math.round((data.tipAmount ?? 0) * 100) / 100)
+    const orderTotal = subtotal + deliveryCosts + tipAmount
 
     // Create order in database
     const order = await payload.create({
@@ -250,7 +253,8 @@ export async function createOrder(
               price: selection.price,
             })),
           ].filter((option) => option.option.trim()),
-          price: item.lineTotal,
+          price: item.quantity > 0 ? item.lineTotal / item.quantity : 0, // Per-unit price (base + options for one unit)
+          quantity: item.quantity, // Number of units ordered
           customWish: item.customWishes.trim(),
         })),
         orderStatus: 'open',
@@ -261,9 +265,12 @@ export async function createOrder(
             : 'Afhalen',
         deliveryDuration: null,
         deliveryCosts,
+        tipAmount,
         deliveryMethod: data.deliveryMethod,
         paymentMethod: data.paymentMethod,
         paymentStatus: data.paymentMethod === 'online' ? 'processing' : 'not_paid',
+        cashChangeInfo:
+          data.paymentMethod === 'cash' ? (data.cashChangeInfo || '').trim() : '',
       },
     })
 
@@ -281,7 +288,7 @@ export async function createOrder(
         },
         description: `Bestelling ${orderId} - La Pizza Zevenaar`,
         redirectUrl: `${baseUrl}/order/success?orderId=${orderId}`,
-        webhookUrl: `${baseUrl}/api/webhook`,
+        webhookUrl: `${baseUrl}/api/webhooks/mollie`,
         metadata: {
           orderId,
           orderDbId: order.id.toString(),

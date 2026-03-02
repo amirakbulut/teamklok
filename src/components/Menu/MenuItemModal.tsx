@@ -234,7 +234,10 @@ export const MenuItemModal = ({ item, isOpen, onClose, onAddToCart }: MenuItemMo
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="max-w-xl rounded-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-w-none sm:max-w-xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90vh] rounded-none sm:rounded-2xl overflow-y-auto border-none md:border"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle className="text-2xl">{item.title}</DialogTitle>
           <DialogDescription>{item.description}</DialogDescription>

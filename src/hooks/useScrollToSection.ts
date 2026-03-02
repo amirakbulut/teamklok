@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface UseScrollToSectionOptions {
   offset?: number
@@ -65,6 +65,8 @@ export function useScrollToSection(
   useEffect(() => {
     const handleScroll = () => {
       const scrollPosition = window.scrollY + offset
+      // Look slightly ahead so active tabs update earlier while scrolling down.
+      const sectionDetectionPosition = scrollPosition + 56
       const documentHeight = document.documentElement.scrollHeight
       const windowHeight = window.innerHeight
       const isAtBottom = scrollPosition + windowHeight >= documentHeight - 10 // 10px tolerance
@@ -82,7 +84,10 @@ export function useScrollToSection(
         const element = document.getElementById(section.slug ?? '')
         if (element) {
           const { offsetTop, offsetHeight } = element
-          if (scrollPosition >= offsetTop && scrollPosition < offsetTop + offsetHeight) {
+          if (
+            sectionDetectionPosition >= offsetTop &&
+            sectionDetectionPosition < offsetTop + offsetHeight
+          ) {
             setActiveSection(section.slug ?? '')
             scrollActiveTabIntoView()
             break

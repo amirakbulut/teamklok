@@ -21,7 +21,7 @@ export const Logo = (props: Props) => {
       loading={loading}
       fetchPriority={priority}
       decoding="async"
-      className={clsx('max-w-50 w-full', className)}
+      className={clsx('w-full', className)}
       src="/media/logo.svg"
     />
   )

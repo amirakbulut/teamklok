@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useOrders } from '@/hooks/useOrders'
+import { isDateToday, useOrders, useTodayOrders } from '@/hooks/useOrders'
 import type { Order } from '@/payload-types'
 import { QueryProvider } from '@/providers/QueryProvider'
 import { cn, formatToEuro, summarizeOrderItems } from '@/utilities'
@@ -34,14 +34,17 @@ import {
   ChevronRight,
   Clock,
   CreditCard,
-  Mail,
+
   MapPin,
+  Minus,
   Phone,
   Plus,
   Receipt,
-  User,
+  Search,
+  User
 } from 'lucide-react'
 import * as React from 'react'
+import { OrderSearchCommand } from './OrderSearchCommand'
 import { PrintReceiptButton } from './PrintReceiptButton'
 
 // Client-only component to avoid SSR hydration issues with drag-and-drop
@@ -62,35 +65,81 @@ interface OrderDetailsDialogProps {
   order: Order | null
   isOpen: boolean
   onClose: () => void
-  onUpdateOrder?: (orderId: string, updates: Partial<Order>) => void
+  onUpdateOrder?: (orderId: string, updates: Partial<Order>, closeAfter?: boolean) => void
+  resolveStatus?: (order: Order, newStatus: Order['orderStatus']) => Order['orderStatus']
 }
 
-function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDetailsDialogProps) {
+function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder, resolveStatus }: OrderDetailsDialogProps) {
+  // Local duration for instant UI — synced from order, debounced to API
+  const [localDuration, setLocalDuration] = React.useState<number | null>(null)
+  const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Sync local duration when order changes externally (e.g. from polling)
+  React.useEffect(() => {
+    if (order?.deliveryDuration !== undefined) {
+      setLocalDuration(order.deliveryDuration ?? null)
+    }
+  }, [order?.deliveryDuration])
+
+  // Cleanup debounce on unmount
+  React.useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [])
+
   if (!order) return null
 
-  const handleIncreaseTime = () => {
-    if (onUpdateOrder && order.orderId) {
-      const currentTime = new Date(order.orderDate)
-      const newTime = new Date(currentTime.getTime() + 10 * 60 * 1000) // Add 10 minutes
+  // Determine if the order is still active (editable time controls make sense)
+  const isFinished = order.orderStatus === 'completed' || order.orderStatus === 'cancelled'
+  const orderDay = new Date(order.orderDate)
+  const today = new Date()
+  const isToday =
+    orderDay.getFullYear() === today.getFullYear() &&
+    orderDay.getMonth() === today.getMonth() &&
+    orderDay.getDate() === today.getDate()
+  const isActiveOrder = !isFinished && isToday
 
-      onUpdateOrder(order.orderId, {
-        orderDate: newTime.toISOString(),
-      })
-    }
+  const TIME_STEP = 5 // minutes per click
+  const DEBOUNCE_MS = 800
+
+  const handleAdjustTime = (delta: number) => {
+    if (!isActiveOrder) return // Guard against adjusting time on inactive orders
+
+    const currentDuration = localDuration ?? order.deliveryDuration ?? 0
+    const newDuration = Math.max(0, currentDuration + delta)
+
+    // Update local state immediately for instant feedback
+    setLocalDuration(newDuration)
+
+    // Debounce the API call
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      if (onUpdateOrder && order.orderId) {
+        onUpdateOrder(order.orderId, { deliveryDuration: newDuration })
+      }
+    }, DEBOUNCE_MS)
   }
 
-  const getFormattedDeliveryDuration = () => {
-    const duration = order.deliveryDuration
-    if (!duration) return 'Z.S.M.'
+  const effectiveDuration = localDuration ?? order.deliveryDuration ?? null
 
-    // Always use acceptedAt since it's now guaranteed to exist when deliveryDuration is set
-    const startDate = new Date(order.acceptedAt!)
-    const deliveryDate = new Date(startDate.getTime() + duration * 60 * 1000)
+  const getDeliveryTime = () => {
+    if (!effectiveDuration || !order.acceptedAt) return null
+    return new Date(new Date(order.acceptedAt).getTime() + effectiveDuration * 60 * 1000)
+  }
 
-    return deliveryDate.toLocaleString('nl-NL', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+  const getFormattedDeliveryTime = () => {
+    const deliveryDate = getDeliveryTime()
+    if (!deliveryDate) return 'Z.S.M.'
+    return deliveryDate.toLocaleString('nl-NL', { hour: '2-digit', minute: '2-digit' })
+  }
+
+  // Only compute remaining minutes for active orders — makes no sense for past/finished ones
+  const getRemainingMinutes = () => {
+    if (!isActiveOrder) return null
+    const deliveryDate = getDeliveryTime()
+    if (!deliveryDate) return null
+    return Math.round((deliveryDate.getTime() - Date.now()) / 60000)
   }
 
   const handleCancelOrder = () => {
@@ -100,181 +149,198 @@ function OrderDetailsDialog({ order, isOpen, onClose, onUpdateOrder }: OrderDeta
 
     if (result) {
       if (onUpdateOrder && order.orderId) {
-        onUpdateOrder(order.orderId, {
-          orderStatus: 'cancelled',
-        })
+        onUpdateOrder(order.orderId, { orderStatus: 'cancelled' }, true)
       }
     }
   }
 
   return (
     <Drawer open={isOpen} onOpenChange={onClose} direction="right">
-      <DrawerContent className="h-full w-[900px] ml-auto border-border shadow-2xl data-[vaul-drawer-direction=right]:sm:max-w-lg">
-        <DrawerHeader className="pb-4 border-b border-border bg-linear-to-r from-background to-muted/20">
+      <DrawerContent className="h-full w-[900px] ml-auto border-border shadow-2xl data-[vaul-drawer-direction=right]:sm:max-w-lg flex flex-col">
+        {/* Header */}
+        <DrawerHeader className="px-6 py-5 border-b border-border shrink-0">
           <DrawerTitle>
-            <p className="text-xl font-semibold">Order #{order.orderId}</p>
+            <div className="flex items-center justify-between">
+              <p className="text-xl font-bold tracking-tight">Order #{order.orderId}</p>
+            </div>
           </DrawerTitle>
         </DrawerHeader>
 
+        {/* Scrollable content */}
         <div className="flex-1 overflow-y-auto">
           <div className="p-6 space-y-6">
-            {/* Delivery Date */}
-            <div className="flex flex-col gap-2 items-center">
-              <h3 className=" font-semibold ">Bezorgingstijd</h3>
-              <div className="flex gap-2 items-center justify-between">
-                <div></div>
-                <span className="text-6xl font-bold leading-tight">
-                  {getFormattedDeliveryDuration()}
+            {/* Delivery time with inline controls */}
+            <div className="text-center space-y-2">
+              <span className="text-sm text-muted-foreground">
+                {isActiveOrder ? 'Bezorgingstijd' : 'Bezorgingstijd (gepland)'}
+              </span>
+              <div className="flex items-center justify-center gap-3">
+                {isActiveOrder && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-10 w-10 rounded-full"
+                    onClick={() => handleAdjustTime(-TIME_STEP)}
+                    disabled={!effectiveDuration || effectiveDuration <= 0}
+                  >
+                    <Minus className="h-4 w-4" />
+                  </Button>
+                )}
+                <span className="text-5xl font-bold tracking-tight tabular-nums min-w-[140px]">
+                  {getFormattedDeliveryTime()}
                 </span>
+                {isActiveOrder && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-10 w-10 rounded-full"
+                    onClick={() => handleAdjustTime(TIME_STEP)}
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                )}
               </div>
-            </div>
-
-            {/* Action buttons: extra time, print receipt, cancel order */}
-            <div className="flex flex gap-2 ">
-              <Button
-                variant="outline"
-                size="lg"
-                className="text-base h-16 flex-1"
-                onClick={handleIncreaseTime}
-                disabled={order.orderStatus === 'cancelled'}
-              >
-                <Plus className="h-4 w-4" />
-                10 minuten
-              </Button>
-              <PrintReceiptButton
-                order={order}
-                variant="outline"
-                size="lg"
-                className="text-base h-16 flex-1"
-              >
-                <Receipt className="h-4 w-4" />
-                Print bon
-              </PrintReceiptButton>
-              <Button
-                variant="outline"
-                size="lg"
-                className="text-base h-16 bg-error flex-1"
-                onClick={handleCancelOrder}
-                disabled={order.orderStatus === 'cancelled'}
-              >
-                <Ban className="h-4 w-4" />
-                Annuleer
-              </Button>
+              {getRemainingMinutes() !== null && (
+                <span className={cn(
+                  'text-sm font-medium',
+                  getRemainingMinutes()! <= 0
+                    ? 'text-destructive'
+                    : getRemainingMinutes()! <= 10
+                      ? 'text-orange-500'
+                      : 'text-muted-foreground'
+                )}>
+                  {getRemainingMinutes()! <= 0
+                    ? `${Math.abs(getRemainingMinutes()!)} min te laat`
+                    : `nog ${getRemainingMinutes()} min`}
+                </span>
+              )}
             </div>
 
             {/* Status */}
+            <Select
+              value={order.orderStatus || 'open'}
+              onValueChange={(newStatus: Order['orderStatus']) => {
+                if (!onUpdateOrder || !order.orderId) return
+                const effectiveStatus = resolveStatus ? resolveStatus(order, newStatus) : newStatus
+                onUpdateOrder(order.orderId, { orderStatus: effectiveStatus })
+              }}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="open">Open</SelectItem>
+                <SelectItem value="kitchen">Keuken</SelectItem>
+                <SelectItem value="completed">Afgerond</SelectItem>
+                <SelectItem value="cancelled">Geannuleerd</SelectItem>
+              </SelectContent>
+            </Select>
 
-            <div className="flex flex-col gap-2">
-              <h3 className="text-xl font-semibold ">Status</h3>
-              <div className="space-y-2">
-                <Select
-                  value={order.orderStatus || 'open'}
-                  onValueChange={(newStatus: Order['orderStatus']) => {
-                    if (onUpdateOrder && order.orderId) {
-                      onUpdateOrder(order.orderId, {
-                        orderStatus: newStatus,
-                      })
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="open">Open</SelectItem>
-                    <SelectItem value="kitchen">Keuken</SelectItem>
-                    <SelectItem value="completed">Afgerond</SelectItem>
-                    <SelectItem value="cancelled">Geannuleerd</SelectItem>
-                  </SelectContent>
-                </Select>
+            {/* Customer & delivery info — flat list, no boxes */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <User className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-base font-medium">{order.customerName || 'Onbekende klant'}</span>
               </div>
-            </div>
-
-            {/* Customer */}
-            <div className="bg-elevation-50 border border-border/50 rounded-xl p-4 hover:shadow-sm transition-shadow">
-              <h3 className="text-xl font-semibold mb-3">Klant Informatie</h3>
-              <div className="space-y-2">
-                <div className="text-lg ">{order.customerName || 'Onbekende klant'}</div>
-                {order.customerPhone && (
-                  <div className="flex items-center gap-2  ">
-                    <Phone className="h-3 w-3" />
-                    <span>{order.customerPhone}</span>
-                  </div>
-                )}
-                {order.customerEmail && (
-                  <div className="flex items-center gap-2  ">
-                    <Mail className="h-3 w-3" />
-                    <span>{order.customerEmail}</span>
-                  </div>
-                )}
+              {order.customerPhone && (
+                <div className="flex items-center gap-3">
+                  <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <span className="text-base">{order.customerPhone}</span>
+                </div>
+              )}
+              <div className="flex items-center gap-3">
+                <MapPin className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-base">
+                  {order.deliveryMethod === 'delivery' ? (
+                    order.deliveryAddress || 'Bezorging'
+                  ) : (
+                    'Afhalen'
+                  )}
+                </span>
               </div>
-            </div>
-
-            {/* Delivery */}
-            <div className="bg-elevation-50 border border-border/50 rounded-xl p-4 hover:shadow-sm transition-shadow">
-              <h3 className="text-xl font-semibold mb-3">Bezorging</h3>
-              <div className="space-y-2">
-                {order.deliveryMethod === 'delivery' && (
-                  <>
-                    <div className="text-lg ">{order.deliveryAddress}</div>
-                    {/* <div className="text-lg ">{order.deliveryDuration}</div> */}
-                    {/* <div className="text-lg font-medium text-primary">
-                      {formatToEuro(order.deliveryCosts)}
-                    </div> */}
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Payment */}
-            <div className="bg-elevation-50 border border-border/50 rounded-xl p-4 hover:shadow-sm transition-shadow">
-              <h3 className="text-xl font-semibold mb-3">Betaling</h3>
-              <div className="space-y-2">
-                <div className="text-lg ">
+              <div className="flex items-center gap-3">
+                <CreditCard className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-base">
                   {order.paymentMethod === 'online'
                     ? 'Online'
                     : order.paymentMethod === 'cash'
                       ? 'Contant'
                       : 'Contant + PIN'}
-                </div>
+                  {' · '}
+                  <span className={cn(
+                    'font-medium',
+                    order.paymentStatus === 'paid'
+                      ? 'text-green-600 dark:text-green-400'
+                      : order.paymentStatus === 'processing'
+                        ? 'text-muted-foreground'
+                        : 'text-destructive'
+                  )}>
+                    {order.paymentStatus === 'paid'
+                      ? 'Betaald'
+                      : order.paymentStatus === 'processing'
+                        ? 'Bezig'
+                        : 'Niet betaald'}
+                  </span>
+                </span>
               </div>
+              {order.paymentMethod === 'cash' && ((order as any).cashChangeInfo as string | undefined)?.trim() && (
+                <div className="flex items-center gap-3">
+                  <Receipt className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <span className="text-base">
+                    Klant betaalt met: {((order as any).cashChangeInfo as string).trim()}
+                  </span>
+                </div>
+              )}
             </div>
 
+            {/* Divider */}
+            <div className="border-t border-border" />
+
             {/* Items */}
-            <div className="bg-elevation-50 border border-border/50 rounded-xl p-4 hover:shadow-sm transition-shadow">
-              <h3 className="text-xl font-semibold mb-3">Bestelde Items</h3>
-              <div className="flex flex-col gap-2">
-                <OrderSummaryList items={summarizeOrderItems(order.orderItems || [])} />
-              </div>
+            <div>
+              <OrderSummaryList items={summarizeOrderItems(order.orderItems || [])} />
             </div>
 
             {/* Total */}
-            <div className="bg-linear-to-r from-primary/10 to-primary/5 border border-primary/20 rounded-xl p-4">
-              <div className="space-y-3">
-                <div className="flex justify-between items-center">
-                  <h3 className="text-lg font-semibold">Totaal</h3>
-                  <div className="text-xl font-bold text-primary">
-                    {formatToEuro(order.orderTotal)}
-                  </div>
+            <div className="space-y-2 pt-2">
+              <div className="flex justify-between text-sm text-muted-foreground">
+                <span>Subtotaal</span>
+                <span className="tabular-nums">{formatToEuro(order.orderTotal - (order.deliveryCosts || 0))}</span>
+              </div>
+              {order.deliveryMethod === 'delivery' && order.deliveryCosts ? (
+                <div className="flex justify-between text-sm text-muted-foreground">
+                  <span>Bezorgkosten</span>
+                  <span className="tabular-nums">{formatToEuro(order.deliveryCosts)}</span>
                 </div>
-
-                {/* Cost Breakdown */}
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-lg">Items subtotaal</span>
-                    <span className="text-lg">
-                      {formatToEuro(order.orderTotal - (order.deliveryCosts || 0))}
-                    </span>
-                  </div>
-                  {order.deliveryMethod === 'delivery' && order.deliveryCosts && (
-                    <div className="flex justify-between">
-                      <span className="text-lg">Bezorgkosten</span>
-                      <span className="text-lg">{formatToEuro(order.deliveryCosts)}</span>
-                    </div>
-                  )}
-                </div>
+              ) : null}
+              <div className="flex justify-between items-center pt-2 border-t border-border">
+                <span className="text-base font-semibold">Totaal</span>
+                <span className="text-xl font-bold tabular-nums">{formatToEuro(order.orderTotal)}</span>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Sticky footer actions */}
+        <div className="shrink-0 border-t border-border px-6 py-4">
+          <div className="grid grid-cols-2 gap-2">
+            <PrintReceiptButton
+              order={order}
+              variant="outline"
+              className="gap-2"
+            >
+              <Receipt className="h-4 w-4" />
+              <span className="text-sm">Print bon</span>
+            </PrintReceiptButton>
+            <Button
+              variant="outline"
+              className="gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={handleCancelOrder}
+              disabled={isFinished}
+            >
+              <Ban className="h-4 w-4" />
+              <span className="text-sm">Annuleer</span>
+            </Button>
           </div>
         </div>
       </DrawerContent>
@@ -291,38 +357,46 @@ interface OrderCardProps
 
 function OrderCard({ order, asHandle, onOrderClick, ...props }: OrderCardProps) {
   function determineStatusColor() {
-    const duration = order.deliveryDuration
-    if (!duration) return 'bg-order-status-open' // Default color for unaccepted orders
+    // Cancelled always gets its own color — check first
+    if (order.orderStatus === 'cancelled') {
+      return 'bg-order-status-cancelled'
+    }
 
-    // Always use acceptedAt since it's now guaranteed to exist when deliveryDuration is set
+    // Completed orders are always "done"
+    if (order.orderStatus === 'completed') {
+      return 'bg-order-status-completed'
+    }
+
+    const duration = order.deliveryDuration
+    if (!duration) return 'bg-order-status-open' // Not yet accepted
+
+    // Always use acceptedAt since it's guaranteed to exist when deliveryDuration is set
     const startDate = new Date(order.acceptedAt!)
     const deliveryDate = new Date(startDate.getTime() + duration * 60 * 1000)
 
     const currentDate = new Date()
     const orderDate = new Date(order.orderDate)
-    const oldOrder = orderDate.getDate() < currentDate.getDate()
 
-    if (oldOrder || order.orderStatus === 'completed') {
+    // Compare full dates (year+month+day), not just day-of-month
+    const isOldOrder =
+      orderDate.getFullYear() < currentDate.getFullYear() ||
+      orderDate.getMonth() < currentDate.getMonth() ||
+      (orderDate.getMonth() === currentDate.getMonth() &&
+        orderDate.getDate() < currentDate.getDate())
+
+    if (isOldOrder) {
       return 'bg-order-status-completed'
     }
 
-    // to do: allow set deliverytime on new orders
-    const hurryOrder =
-      deliveryDate.getTime() - currentDate.getTime() <= 15 * 60 * 1000 &&
-      deliveryDate.getTime() > currentDate.getTime()
+    // Time-sensitive checks only for today's active orders
+    const msRemaining = deliveryDate.getTime() - currentDate.getTime()
 
-    if (hurryOrder) {
-      return 'bg-order-status-hurry'
-    }
-
-    const lateOrder = deliveryDate.getTime() < currentDate.getTime()
-
-    if (lateOrder) {
+    if (msRemaining < 0) {
       return 'bg-order-status-late'
     }
 
-    if (order.orderStatus === 'cancelled') {
-      return 'bg-order-status-cancelled'
+    if (msRemaining <= 15 * 60 * 1000) {
+      return 'bg-order-status-hurry'
     }
 
     return 'bg-order-status-open'
@@ -338,8 +412,8 @@ function OrderCard({ order, asHandle, onOrderClick, ...props }: OrderCardProps) 
   const getTotalItems = (order: Order) => {
     if (!order.orderItems || !Array.isArray(order.orderItems)) return 0
     return order.orderItems.reduce((total, item) => {
-      // Handle the case where quantity might not exist or be a different type
-      const quantity = (item as any).quantity || 1
+      // Each item in the array represents one unit, but check for quantity field
+      const quantity = (item as any).quantity
       return total + (typeof quantity === 'number' ? quantity : 1)
     }, 0)
   }
@@ -353,82 +427,63 @@ function OrderCard({ order, asHandle, onOrderClick, ...props }: OrderCardProps) 
 
   const cardContent = (
     <div
-      className="bg-background rounded-xl shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden cursor-pointer"
-      style={{
-        borderColor: 'var(--theme-elevation-200)',
-      }}
+      className="bg-background rounded-xl border border-border shadow-sm hover:shadow-md transition-all duration-200 overflow-hidden cursor-pointer"
       onClick={handleCardClick}
     >
-      {/* Header with Time and Order ID */}
+      {/* Header strip */}
       <div
         className={cn(
-          'px-4 py-3 border-b border-elevation-50 text-background',
+          'px-4 py-3 flex items-center justify-between',
           determineStatusColor(),
         )}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4 text-blue-600" />
-            <span className="text-lg font-bold text-foreground">{formatTime(order.orderDate)}</span>
-          </div>
-          <span className="text-xs font-medium text-foreground bg-background px-2 py-1 rounded-full">
-            {order.orderId}
-          </span>
-        </div>
+        <span className="text-lg font-bold text-foreground tabular-nums">
+          {formatTime(order.orderDate)}
+        </span>
+        <span className="text-sm font-semibold text-foreground/80 bg-background/80 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
+          {order.orderId}
+        </span>
       </div>
 
       {/* Content */}
-      <div className="p-4 space-y-3">
+      <div className="px-4 py-3.5 space-y-3">
         {/* Customer */}
-        <div className="flex items-center gap-2">
-          <User className="h-4 w-4 text-foreground" />
-          <span className=" font-medium text-foreground truncate">
-            {order.customerName || 'Unknown Customer'}
+        <div className="flex items-center gap-2.5">
+          <User className="h-4 w-4 text-muted-foreground shrink-0" />
+          <span className="text-base font-medium text-foreground truncate">
+            {order.customerName || 'Onbekende klant'}
           </span>
         </div>
 
-        {/* Delivery Method */}
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-foreground" />
-          <span className="text-foreground">
+        {/* Delivery + Payment row */}
+        <div className="flex items-center gap-4 text-base text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <MapPin className="h-4 w-4 shrink-0" />
             {order.deliveryMethod === 'delivery' ? 'Bezorging' : 'Afhalen'}
           </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CreditCard className="h-4 w-4 shrink-0" />
+            {order.paymentMethod === 'online'
+              ? 'Online'
+              : order.paymentMethod === 'cash'
+                ? 'Contant'
+                : 'PIN'}
+          </span>
         </div>
 
-        {/* Payment Info */}
-        <div className="flex items-center justify-between">
+        {/* Footer */}
+        <div className="flex justify-between items-center pt-3 border-t border-border">
           <div className="flex items-center gap-2">
-            <CreditCard className="h-4 w-4 text-foreground" />
-            <span className=" text-foreground">
-              {order.paymentMethod === 'online'
-                ? 'Online'
-                : order.paymentMethod === 'cash'
-                  ? 'Contant'
-                  : 'Contant + PIN'}
-            </span>
+            <span className="text-base text-muted-foreground">{getTotalItems(order)} items</span>
+            {order.paymentStatus !== 'paid' && (
+              <span className="text-sm font-semibold px-2 py-0.5 rounded-md bg-custom-wish-bg border border-custom-wish-border text-destructive">
+                Niet betaald
+              </span>
+            )}
           </div>
-          <Badge
-            className="text-md"
-            variant={
-              order.paymentStatus === 'paid'
-                ? 'default'
-                : order.paymentStatus === 'processing'
-                  ? 'secondary'
-                  : 'destructive'
-            }
-          >
-            {order.paymentStatus === 'paid'
-              ? 'Betaald'
-              : order.paymentStatus === 'processing'
-                ? 'Bezig'
-                : 'Niet betaald'}
-          </Badge>
-        </div>
-
-        {/* Footer with Items and Total */}
-        <div className="flex justify-between items-center pt-2 border-t border-gray-100">
-          <span className="text-foreground">{getTotalItems(order)} items</span>
-          <span className="font-semibold  text-foreground">{formatToEuro(order.orderTotal)}</span>
+          <span className="text-lg font-bold text-foreground tabular-nums">
+            {formatToEuro(order.orderTotal)}
+          </span>
         </div>
       </div>
     </div>
@@ -455,17 +510,14 @@ function OrderColumn({ value, orders, isOverlay, onOrderClick, ...props }: Order
     <KanbanColumn
       value={value}
       {...props}
-      className="border border-border rounded-xl p-4 shadow-sm"
+      className="bg-muted/30 border border-border rounded-xl p-4"
     >
-      <div
-        className="flex items-center justify-between mb-4 pb-3 border-b border-border"
-        style={{ borderColor: 'var(--theme-elevation-200)' }}
-      >
-        <div className="flex items-center gap-3">
-          <span className="font-semibold " style={{ color: 'var(--theme-text)' }}>
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="text-base font-semibold uppercase tracking-wider" style={{ color: 'var(--theme-text)' }}>
             {COLUMN_TITLES[value as Order['orderStatus']]}
           </span>
-          <Badge variant="secondary" className="text-xs">
+          <Badge variant="secondary" className="text-sm tabular-nums rounded-full px-2.5">
             {safeOrders.length}
           </Badge>
         </div>
@@ -481,14 +533,11 @@ function OrderColumn({ value, orders, isOverlay, onOrderClick, ...props }: Order
             />
           ))
         ) : (
-          <div className="flex flex-col items-center justify-center py-8 text-center text-foreground">
-            <div className="w-12 h-12 bg-background rounded-full flex items-center justify-center mb-3">
-              <Clock className="h-6 w-6 text-foreground" />
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <div className="w-10 h-10 bg-muted rounded-full flex items-center justify-center mb-3">
+              <Clock className="h-5 w-5 text-muted-foreground" />
             </div>
-            <p className="text-foreground font-medium">Geen orders</p>
-            <p className="text-foreground mt-1">
-              {COLUMN_TITLES[value as Order['orderStatus']]} is leeg
-            </p>
+            <p className="text-base font-medium text-muted-foreground">Geen orders</p>
           </div>
         )}
       </KanbanColumnContent>
@@ -501,20 +550,56 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
   const [selectedOrder, setSelectedOrder] = React.useState<Order | null>(null)
   const [isDialogOpen, setIsDialogOpen] = React.useState(false)
 
+  // Search state
+  const [isSearchOpen, setIsSearchOpen] = React.useState(false)
+
+  // Keyboard shortcut: Ctrl+K / Cmd+K to open search
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault()
+        setIsSearchOpen((prev) => !prev)
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   // Date state
   const [selectedDate, setSelectedDate] = React.useState<Date>(() => {
     return new Date() // Default to today
   })
 
-  // Use TanStack Query for orders with automatic refetching
+  // Check if viewing today's orders
+  const isViewingToday = React.useMemo(
+    () => isDateToday(selectedDate),
+    [selectedDate],
+  )
+
+  // Use single source of truth for today's orders, or useOrders for historical dates
+  // When viewing today, use useTodayOrders (shared with GlobalOrderMonitor)
+  // When viewing historical dates, use useOrders with a different query key
+  const todayOrdersQuery = useTodayOrders()
+  
+  // Use a dummy date when viewing today to ensure different query key
+  // This prevents React Query from creating duplicate refetch intervals
+  const queryDate = React.useMemo(
+    () => (isViewingToday ? new Date('2000-01-01') : selectedDate),
+    [isViewingToday, selectedDate],
+  )
+  
+  const historicalOrdersQuery = useOrders({
+    date: queryDate,
+    enabled: !isViewingToday, // Only fetch when NOT viewing today
+    live: false, // Historical dates don't need live polling
+  })
+
+  // Use the appropriate query based on whether we're viewing today
   const {
     data: serverOrders = initialOrders,
     isLoading,
     updateOrderStatus,
-  } = useOrders({
-    date: selectedDate,
-    enabled: selectedDate.toDateString() !== new Date().toDateString(),
-  })
+  } = isViewingToday ? todayOrdersQuery : historicalOrdersQuery
 
   // Local state for immediate drag feedback
   const [orders, setOrders] = React.useState<Order[]>(serverOrders)
@@ -557,6 +642,21 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
       prevOrdersRef.current = serverOrders
     }
   }, [serverOrders])
+
+  // Resolve the effective status for an order — prevents setting old orders to active statuses
+  const resolveStatus = React.useCallback(
+    (order: Order, newStatus: Order['orderStatus']): Order['orderStatus'] => {
+      if (isViewingToday) return newStatus
+
+      // Old order: only allow completed or cancelled
+      if (newStatus !== 'completed' && newStatus !== 'cancelled') {
+        alert('Dit is een oude bestelling. De status wordt automatisch op "Afgerond" gezet.')
+        return 'completed'
+      }
+      return newStatus
+    },
+    [isViewingToday],
+  )
 
   // Handle order click
   const handleOrderClick = React.useCallback((order: Order) => {
@@ -630,12 +730,23 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
           ) || 'open' // Default fallback
       }
 
-      updateOrderStatus(order.orderId, overContainer).catch((error) => {
+      const effectiveStatus = resolveStatus(order, overContainer as Order['orderStatus'])
+
+      // If the resolved status differs from the drop target, fix local state
+      if (effectiveStatus !== overContainer) {
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === order.id ? { ...o, orderStatus: effectiveStatus } : o,
+          ),
+        )
+      }
+
+      updateOrderStatus(order.orderId, effectiveStatus).catch((error) => {
         console.error('Failed to update order status:', error)
         // TanStack Query will handle error states automatically
       })
     },
-    [orders, columns, selectedDate],
+    [orders, columns, resolveStatus],
   )
 
   const getItemValue = React.useCallback((item: Order) => item.id.toString(), [])
@@ -647,8 +758,13 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
     }
   }, [])
 
-  const handleUpdateOrder = async (orderId: string, updates: Partial<Order>) => {
+  const handleUpdateOrder = async (orderId: string, updates: Partial<Order>, closeAfter = false) => {
     try {
+      // Optimistically update the selected order for instant UI feedback
+      if (selectedOrder?.orderId === orderId) {
+        setSelectedOrder({ ...selectedOrder, ...updates })
+      }
+
       // Update the database using the general update endpoint
       const response = await fetch('/api/orders/update', {
         method: 'PATCH',
@@ -665,19 +781,13 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
         throw new Error('Failed to update order in database')
       }
 
-      const result = await response.json()
-
-      // Close dialog
-      handleDialogClose()
-
       // Invalidate and refetch orders using TanStack Query
       queryClient.invalidateQueries({
         queryKey: ['orders', selectedDate.toISOString().split('T')[0]],
       })
 
-      // Update selected order if it's the same one
-      if (selectedOrder?.orderId === orderId) {
-        setSelectedOrder({ ...selectedOrder, ...updates })
+      if (closeAfter) {
+        handleDialogClose()
       }
     } catch (error) {
       console.error('Failed to update order:', error)
@@ -688,61 +798,63 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
     <Gutter>
       <QueryProvider>
         <div className="w-full">
-          <div className="mb-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-              <div>
-                <div className="flex items-center gap-3 mb-2">
-                  <h1 className="text-2xl font-semibold" style={{ color: 'var(--theme-text)' }}>
-                    Bestellingen
-                  </h1>
-                  {isLoading && (
-                    <div
-                      className="flex items-center gap-2 text-sm"
-                      style={{ color: 'var(--theme-text-50)' }}
-                    >
-                      <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
-                  <div>
-                    <p style={{ color: 'var(--theme-text-50)' }} className="mb-2">
-                      Selecteer een datum:
-                    </p>
-                    <DatePicker date={selectedDate} setDate={handleDateChange} />
-                  </div>
+          {/* Page Header */}
+          <div className="mb-8">
+            <div className="flex items-center gap-3 mb-1">
+              <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--theme-text)' }}>
+                Bestellingen
+              </h1>
+              {isLoading && (
+                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              )}
+            </div>
+            <p className="text-base mb-5" style={{ color: 'var(--theme-text-50)' }}>
+              Beheer en volg alle bestellingen op één plek.
+            </p>
 
-                  {/* previous and next buttons */}
-                  <div className="flex flex-row gap-2 mt-2 sm:mt-auto">
-                    <Button
-                      variant="outline"
-                      className="text-base flex-1"
-                      onClick={() =>
-                        handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() - 1)))
-                      }
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="text-base flex-1"
-                      onClick={() =>
-                        handleDateChange(new Date(selectedDate.setDate(selectedDate.getDate() + 1)))
-                      }
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
+            {/* Controls row */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-12 w-12"
+                  onClick={() => {
+                    const prev = new Date(selectedDate)
+                    prev.setDate(prev.getDate() - 1)
+                    handleDateChange(prev)
+                  }}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <DatePicker date={selectedDate} setDate={handleDateChange} />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-12 w-12"
+                  onClick={() => {
+                    const next = new Date(selectedDate)
+                    next.setDate(next.getDate() + 1)
+                    handleDateChange(next)
+                  }}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
               </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2 h-12 px-4"
+                onClick={() => setIsSearchOpen(true)}
+              >
+                <Search className="h-4 w-4 ml-2" />
+                <span className="hidden sm:inline mr-2">Bestelling zoeken</span>
+              </Button>
             </div>
           </div>
 
-          <div
-            style={{
-              borderColor: 'var(--theme-elevation-200)',
-            }}
-          >
+          <div>
             <Kanban
               value={columns}
               onValueChange={handleValueChange}
@@ -785,6 +897,17 @@ function KanbanComponent({ initialOrders = [] }: KanBanProps) {
           isOpen={isDialogOpen}
           onClose={handleDialogClose}
           onUpdateOrder={handleUpdateOrder}
+          resolveStatus={resolveStatus}
+        />
+
+        {/* Order Search Command */}
+        <OrderSearchCommand
+          open={isSearchOpen}
+          onOpenChange={setIsSearchOpen}
+          onSelectOrder={(order) => {
+            setSelectedOrder(order)
+            setIsDialogOpen(true)
+          }}
         />
       </QueryProvider>
     </Gutter>

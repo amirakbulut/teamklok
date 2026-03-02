@@ -3,14 +3,16 @@ import { getServerSideURL } from './getURL'
 
 const defaultOpenGraph: Metadata['openGraph'] = {
   type: 'website',
-  description: 'An open-source website built with Payload and Next.js.',
+  description:
+    'La Pizza Zevenaar – Authentieke Italiaanse pizza\'s, pasta\'s en meer. Vers bereid met de beste ingrediënten. Bestel online of kom langs in Zevenaar.',
   images: [
     {
       url: `${getServerSideURL()}/website-template-OG.webp`,
     },
   ],
-  siteName: 'Payload Website Template',
-  title: 'Payload Website Template',
+  siteName: 'La Pizza Zevenaar',
+  title: 'La Pizza Zevenaar | Italiaans Restaurant in Zevenaar',
+  locale: 'nl_NL',
 }
 
 export const mergeOpenGraph = (og?: Metadata['openGraph']): Metadata['openGraph'] => {

@@ -1,9 +1,9 @@
 'use client'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useMenuSearch } from '@/hooks/useMenuSearch'
+import { formatToEuro } from '@/utilities'
 import { Search as SearchIcon, X } from 'lucide-react'
 import React, { useState } from 'react'
 
@@ -19,27 +19,22 @@ export const MenuSearch: React.FC = () => {
 
   return (
     <div className="relative">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-        }}
-        className="relative"
-      >
+      <form onSubmit={(e) => e.preventDefault()} className="relative">
         <Label htmlFor="search" className="sr-only">
-          Zoek menu items
+          Zoek in het menu
         </Label>
         <div className="relative">
-          <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
           <Input
             id="search"
             value={value}
-            onChange={(event) => {
-              setValue(event.target.value)
+            onChange={(e) => {
+              setValue(e.target.value)
               setIsOpen(true)
             }}
             onFocus={() => setIsOpen(true)}
-            placeholder="Zoek gerechten..."
-            className="pl-10 pr-10"
+            placeholder="Zoek een gerecht..."
+            className="pl-10 pr-10 h-11 sm:h-12 text-[14px] sm:text-[15px] rounded-xl border-border bg-card shadow-sm focus:shadow-md transition-shadow"
           />
           {value && (
             <Button
@@ -47,80 +42,82 @@ export const MenuSearch: React.FC = () => {
               variant="ghost"
               size="sm"
               onClick={handleClear}
-              className="absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 p-0"
+              className="absolute right-1 top-1/2 h-9 w-9 -translate-y-1/2 p-0"
             >
-              <X className="h-3 w-3" />
+              <X className="h-3.5 w-3.5" />
             </Button>
           )}
         </div>
       </form>
 
-      {/* Search Results Dropdown */}
+      {/* Results */}
       {isOpen && value && (
         <div className="absolute top-full z-50 mt-2 w-full">
-          <Card className="max-h-96 overflow-y-auto gap-2">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Zoekresultaten</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
+          <div className="bg-card border border-border rounded-xl shadow-xl max-h-80 overflow-y-auto overscroll-contain">
+            <div className="p-3">
               {isLoading && (
-                <div className="text-center py-4 text-sm text-muted-foreground">Zoeken...</div>
+                <p className="text-center py-8 text-[13px] text-muted-foreground">
+                  Zoeken...
+                </p>
               )}
 
               {error && (
-                <div className="text-center py-4 text-sm text-destructive">
-                  Er is een fout opgetreden bij het zoeken
-                </div>
+                <p className="text-center py-8 text-[13px] text-destructive">
+                  Er is een fout opgetreden
+                </p>
               )}
 
               {data && data.items.length === 0 && !isLoading && (
-                <div className="text-center py-4 text-sm text-muted-foreground">
-                  Geen gerechten gevonden voor "{value}"
-                </div>
+                <p className="text-center py-8 text-[13px] text-muted-foreground">
+                  Geen resultaten voor &ldquo;{value}&rdquo;
+                </p>
               )}
 
               {data && data.items.length > 0 && (
                 <div className="space-y-3">
                   {data.categories.map((category) => (
                     <div key={category.slug}>
-                      <h4 className="text-xs font-medium text-muted-foreground mb-2">
+                      <p className="text-[11px] sm:text-[12px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 px-2">
                         {category.title}
-                      </h4>
-                      <div className="space-y-2">
+                      </p>
+                      <div>
                         {data.items
                           .filter((item) => item.menuCategory?.slug === category.slug)
                           .map((item) => (
-                            <div
+                            <button
                               key={item.id}
+                              type="button"
                               onClick={() => {
-                                // Navigate to menu section or scroll to item
-                                const categoryElement = document.getElementById(
+                                const el = document.getElementById(
                                   item.menuCategory?.slug || '',
                                 )
-                                if (categoryElement) {
-                                  categoryElement.scrollIntoView({ behavior: 'smooth' })
+                                if (el) {
+                                  el.scrollIntoView({ behavior: 'smooth' })
                                   setIsOpen(false)
                                 }
                               }}
-                              className="bg-muted/50 p-3 rounded-md cursor-pointer"
+                              className="w-full text-left flex items-center justify-between gap-3 px-2.5 h-10 rounded-md active:bg-muted md:hover:bg-muted transition-colors"
                             >
-                              <p className="text-sm font-medium truncate">{item.title}</p>
-                              <p className="text-xs text-muted-foreground truncate mt-2">
-                                {item.description}
-                              </p>
-                            </div>
+                              <span className="text-[13px] sm:text-[14px] text-foreground truncate">
+                                {item.title}
+                              </span>
+                              {'price' in item && typeof item.price === 'number' && (
+                                <span className="text-[12px] sm:text-[13px] text-muted-foreground shrink-0 tabular-nums font-medium">
+                                  {formatToEuro(item.price)}
+                                </span>
+                              )}
+                            </button>
                           ))}
                       </div>
                     </div>
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Overlay to close search */}
       {isOpen && <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />}
     </div>
   )

@@ -90,13 +90,31 @@ export const Orders: CollectionConfig = {
           type: 'text',
           required: false,
         },
+        {
+          name: 'price',
+          type: 'number',
+          defaultValue: 0,
+          admin: {
+            readOnly: true,
+            description: 'Per-unit price for this item (including options)',
+          },
+        },
+        {
+          name: 'quantity',
+          type: 'number',
+          defaultValue: 1,
+          admin: {
+            readOnly: true,
+            description: 'Quantity of this item',
+          },
+        },
       ],
     },
     {
       name: 'orderStatus',
       type: 'select',
       defaultValue: 'open',
-      required: true,
+      required: true, 
       options: [
         {
           label: 'Open',
@@ -163,6 +181,12 @@ export const Orders: CollectionConfig = {
       required: true,
     },
     {
+      name: 'tipAmount',
+      type: 'number',
+      required: false,
+      defaultValue: 0,
+    },
+    {
       name: 'deliveryMethod',
       type: 'select',
       required: true,
@@ -215,6 +239,14 @@ export const Orders: CollectionConfig = {
           value: 'processing',
         },
       ],
+    },
+    {
+      name: 'cashChangeInfo',
+      type: 'text',
+      required: false,
+      admin: {
+        description: 'Wat de klant contant bij zich heeft, zodat wisselgeld voorbereid kan worden.',
+      },
     },
   ],
 }

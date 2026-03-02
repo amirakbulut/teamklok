@@ -938,6 +938,14 @@ export interface Order {
             }[]
           | null;
         customWish?: string | null;
+        /**
+         * Per-unit price for this item (including options)
+         */
+        price?: number | null;
+        /**
+         * Quantity of this item
+         */
+        quantity?: number | null;
         id?: string | null;
       }[]
     | null;
@@ -953,9 +961,14 @@ export interface Order {
    */
   acceptedAt?: string | null;
   deliveryCosts: number;
+  tipAmount?: number | null;
   deliveryMethod: 'delivery' | 'pickup';
   paymentMethod: 'online' | 'cash' | 'cash_pin';
   paymentStatus?: ('paid' | 'not_paid' | 'processing') | null;
+  /**
+   * Wat de klant contant bij zich heeft, zodat wisselgeld voorbereid kan worden.
+   */
+  cashChangeInfo?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1665,6 +1678,8 @@ export interface OrdersSelect<T extends boolean = true> {
               id?: T;
             };
         customWish?: T;
+        price?: T;
+        quantity?: T;
         id?: T;
       };
   orderStatus?: T;
@@ -1673,9 +1688,11 @@ export interface OrdersSelect<T extends boolean = true> {
   deliveryDuration?: T;
   acceptedAt?: T;
   deliveryCosts?: T;
+  tipAmount?: T;
   deliveryMethod?: T;
   paymentMethod?: T;
   paymentStatus?: T;
+  cashChangeInfo?: T;
   updatedAt?: T;
   createdAt?: T;
 }

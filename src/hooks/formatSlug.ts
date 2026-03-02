@@ -1,23 +1,22 @@
+import { formatSlug as formatSlugUtil } from '@/utilities/slug'
 import type { FieldHook } from 'payload'
 
-const format = (val: string): string =>
-  val
-    .replace(/ /g, '-')
-    .replace(/[^\w-]+/g, '')
-    .toLowerCase()
-
+/**
+ * Creates a Payload field hook for automatic slug formatting.
+ * Uses a fallback field if the slug value is not provided.
+ */
 const formatSlug =
   (fallback: string): FieldHook =>
   ({ data, operation, originalDoc, value }) => {
     if (typeof value === 'string') {
-      return format(value)
+      return formatSlugUtil(value)
     }
 
     if (operation === 'create') {
       const fallbackData = data?.[fallback] || originalDoc?.[fallback]
 
       if (fallbackData && typeof fallbackData === 'string') {
-        return format(fallbackData)
+        return formatSlugUtil(fallbackData)
       }
     }
 

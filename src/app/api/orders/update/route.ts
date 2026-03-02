@@ -1,3 +1,4 @@
+import { createErrorResponse, createSuccessResponse, findOrderByOrderId, validateRequestBody } from '@/utilities/api-helpers'
 import config from '@payload-config'
 import { NextRequest, NextResponse } from 'next/server'
 import { getPayload } from 'payload'
@@ -5,48 +6,36 @@ import { getPayload } from 'payload'
 // todo: add auth validation / authorization
 export async function PATCH(request: NextRequest) {
   try {
-    const payload = await getPayload({ config })
-    const { orderId, updates } = await request.json()
+    const body = await request.json()
+    const validation = validateRequestBody(body, ['orderId', 'updates'])
 
-    if (!orderId || !updates) {
-      return NextResponse.json({ error: 'Missing orderId or updates' }, { status: 400 })
+    if (!validation.isValid) {
+      return NextResponse.json({ error: validation.error }, { status: 400 })
     }
 
-    // Find the order by orderId
-    const orders = await payload.find({
-      collection: 'orders',
-      where: {
-        orderId: {
-          equals: orderId,
-        },
-      },
-    })
+    const { orderId, updates } = body
 
-    if (orders.docs.length === 0) {
+    // Find the order by orderId
+    const order = await findOrderByOrderId(orderId)
+
+    if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 })
     }
 
-    const order = orders.docs[0]
-
     // Update the order with the provided updates
+    const payload = await getPayload({ config })
     const updatedOrder = await payload.update({
       collection: 'orders',
       id: order.id,
       data: updates,
     })
 
-    return NextResponse.json({
+    return createSuccessResponse({
       success: true,
       order: updatedOrder,
     })
   } catch (error) {
     console.error('API: Error updating order:', error)
-    return NextResponse.json(
-      {
-        error: 'Internal server error',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 },
-    )
+    return createErrorResponse(error, 'Internal server error', 500)
   }
 }

@@ -155,7 +155,7 @@ export function GooglePlacesAutocomplete({
         placeholder={placeholder}
         required={required}
         defaultValue={value}
-        className={!isLoaded ? 'opacity-50' : ''}
+        className={!isLoaded ? 'opacity-50' : 'text-sm'}
       />
       {warningText && <p className="text-sm text-amber-600">⚠️ {warningText}</p>}
     </div>
